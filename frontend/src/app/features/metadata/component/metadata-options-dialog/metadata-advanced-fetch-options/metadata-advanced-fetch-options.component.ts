@@ -56,13 +56,13 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
   })));
   readonly providerOptionsWithClear = computed(() => [
     {value: 'Clear All', label: 'Clear All'},
-    ...this.providerOptions().filter(option => option.value !== 'KoreanWebnovel'),
+    ...this.providerOptions().filter(option => option.value !== 'KoreanWebnovel' && option.value !== 'ReaderFriend'),
   ]);
 
-  providerOptionsFor(selected: string | null, tags = false) {
+  providerOptionsFor(selected: string | null, tags = false, field?: string) {
     const enabled = this.providerOptions().filter(option => tags
       ? option.value === 'KoreanWebnovel' || option.value === 'Hardcover'
-      : option.value !== 'KoreanWebnovel');
+      : option.value !== 'KoreanWebnovel' && (option.value !== 'ReaderFriend' || field === 'categories'));
     if (!selected || enabled.some(option => option.value === selected)) return enabled;
 
     const provider = this.sources.providers().find(provider => provider.id === selected);

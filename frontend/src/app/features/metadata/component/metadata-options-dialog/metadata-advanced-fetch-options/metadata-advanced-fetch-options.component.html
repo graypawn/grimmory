@@ -73,7 +73,7 @@
           </td>
           <td class="metadata-table-cell-sm field-label" style="max-width: 127px; width: 127px;">{{ formatLabel(field) }}</td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p1)" [(ngModel)]="fieldOptions[field].p1"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p1, false, field)" [(ngModel)]="fieldOptions[field].p1"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -81,7 +81,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p2)" [(ngModel)]="fieldOptions[field].p2"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p2, false, field)" [(ngModel)]="fieldOptions[field].p2"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -89,7 +89,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p3)" [(ngModel)]="fieldOptions[field].p3"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p3, false, field)" [(ngModel)]="fieldOptions[field].p3"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -97,7 +97,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p4)" [(ngModel)]="fieldOptions[field].p4"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p4, false, field)" [(ngModel)]="fieldOptions[field].p4"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"

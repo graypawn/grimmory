@@ -2382,10 +2382,6 @@
       "playBtn": "",
       "continueReadingBtn": "",
       "continueBtn": "",
-      "webnovelRefresh": "연재처 새로고침",
-      "webnovelRefreshComplete": "연재처 새로고침 완료",
-      "webnovelRefreshPartial": "일부 연재처 조회 실패",
-      "webnovelRefreshFailed": "연재처 새로고침 실패",
       "fetchMetadataBtn": "",
       "fetchingBtn": "",
       "fetchMetadataTooltip": "",
@@ -2682,10 +2678,10 @@
       "inactiveProvider": ""
     },
     "fetchOptions": {
-      "webnovelRefresh": "연재처 새로고침",
       "startRefresh": ""
     },
     "providers": {
+      "readerFriend": "리더프렌드",
       "koreanWebnovel": "한국 웹소설",
       "openLibrary": "",
       "amazon": "",

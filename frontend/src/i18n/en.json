@@ -2366,10 +2366,6 @@
       "playBtn": "Play",
       "continueReadingBtn": "Continue Reading",
       "continueBtn": "Continue",
-      "webnovelRefresh": "Refresh webnovel platforms",
-      "webnovelRefreshComplete": "Webnovel platforms refreshed",
-      "webnovelRefreshPartial": "Some platforms could not be searched",
-      "webnovelRefreshFailed": "Webnovel platform refresh failed",
       "fetchMetadataBtn": "Fetch Metadata",
       "fetchingBtn": "Fetching...",
       "fetchMetadataTooltip": "Quickly refresh metadata using your default fetch settings",
@@ -2666,10 +2662,10 @@
       "inactiveProvider": "{{provider}} (disabled)"
     },
     "fetchOptions": {
-      "webnovelRefresh": "Refresh webnovel platforms",
       "startRefresh": "Start Refresh"
     },
     "providers": {
+      "readerFriend": "Reader Friend",
       "koreanWebnovel": "Korean web novels",
       "openLibrary": "Open Library",
       "amazon": "Amazon",

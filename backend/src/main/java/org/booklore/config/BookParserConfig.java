@@ -24,7 +24,8 @@ public class BookParserConfig {
             AudibleParser audibleParser,
             AppleBooksParser appleBooksParser,
             OpenLibraryParser openLibraryParser,
-            KoreanWebnovelParser koreanWebnovelParser
+            KoreanWebnovelParser koreanWebnovelParser,
+            ReaderFriendParser readerFriendParser
     ) {
         return Map.ofEntries(
                 Map.entry(MetadataProvider.OpenLibrary, openLibraryParser),
@@ -38,7 +39,8 @@ public class BookParserConfig {
                 Map.entry(MetadataProvider.Ranobedb, ranobedbParser),
                 Map.entry(MetadataProvider.Audible, audibleParser),
                 Map.entry(MetadataProvider.AppleBooks, appleBooksParser),
-                Map.entry(MetadataProvider.KoreanWebnovel, koreanWebnovelParser)
+                Map.entry(MetadataProvider.KoreanWebnovel, koreanWebnovelParser),
+                Map.entry(MetadataProvider.ReaderFriend, readerFriendParser)
         );
     }
 }

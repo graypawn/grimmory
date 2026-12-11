@@ -18,6 +18,12 @@ public class MetadataProviderSettings {
     private Audible audible;
     private AppleBooks appleBooks;
     private KoreanWebnovel koreanWebnovel;
+    private ReaderFriend readerFriend;
+
+    @Data
+    public static class ReaderFriend {
+        private boolean enabled;
+    }
 
     @Data
     public static class KoreanWebnovel {

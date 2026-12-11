@@ -92,7 +92,7 @@ describe('MetadataFetchOptionsComponent', () => {
     expect(component.metadataRefreshType).toBe(MetadataRefreshType.BOOKS);
   });
 
-  it('submits a metadata refresh task and closes the dialog', () => {
+  it('submits metadata refresh options including the Korean webnovel tag provider and closes the dialog', () => {
     TestBed.configureTestingModule({
       providers: [
         {
@@ -115,6 +115,7 @@ describe('MetadataFetchOptionsComponent', () => {
     component.ngOnInit();
     const options: MetadataRefreshOptions = {
       libraryId: 7,
+      koreanWebnovelProvider: true,
       refreshCovers: false,
       mergeCategories: true,
       reviewBeforeApply: true,
@@ -127,27 +128,6 @@ describe('MetadataFetchOptionsComponent', () => {
       refreshOptions: options,
       bookIds: [1, 2],
       libraryId: 7,
-    });
-    expect(close).toHaveBeenCalledOnce();
-  });
-
-  it('starts a platform refresh for the selected books', () => {
-    TestBed.configureTestingModule({
-      providers: [
-        {provide: DynamicDialogConfig, useValue: {data: {bookIds: [1, 2], metadataRefreshType: MetadataRefreshType.BOOKS}}},
-        {provide: DynamicDialogRef, useValue: {close}},
-        {provide: TaskHelperService, useValue: {refreshMetadataTask}},
-        {provide: AppSettingsService, useValue: {appSettings: () => null}},
-      ]
-    });
-    const component = TestBed.runInInjectionContext(() => new MetadataFetchOptionsComponent());
-    component.ngOnInit();
-    component.onWebnovelSubmit();
-    expect(refreshMetadataTask).toHaveBeenCalledWith({
-      refreshType: MetadataRefreshType.BOOKS,
-      bookIds: [1, 2],
-      libraryId: undefined,
-      webnovelPlatforms: true,
     });
     expect(close).toHaveBeenCalledOnce();
   });

@@ -7,7 +7,6 @@ import {AppSettingsService} from '../../../../../shared/service/app-settings.ser
 import {MetadataAdvancedFetchOptionsComponent} from '../metadata-advanced-fetch-options/metadata-advanced-fetch-options.component';
 import {TaskHelperService} from '../../../../settings/task-management/task-helper.service';
 import {TranslocoDirective} from '@jsverse/transloco';
-import {Button} from '@openng/optimus-ui/button';
 
 @Component({
   selector: 'app-metadata-fetch-options',
@@ -15,7 +14,6 @@ import {Button} from '@openng/optimus-ui/button';
   templateUrl: './metadata-fetch-options.component.html',
   imports: [
     MetadataAdvancedFetchOptionsComponent,
-    Button,
     TranslocoDirective
   ],
   styleUrl: './metadata-fetch-options.component.scss'
@@ -61,16 +59,6 @@ export class MetadataFetchOptionsComponent implements OnInit, OnChanges {
       libraryId: this.libraryId
     };
     this.taskHelperService.refreshMetadataTask(metadataRefreshRequest).subscribe();
-    this.dynamicDialogRef.close();
-  }
-
-  onWebnovelSubmit(): void {
-    this.taskHelperService.refreshMetadataTask({
-      refreshType: this.metadataRefreshType,
-      bookIds: this.bookIds,
-      libraryId: this.libraryId,
-      webnovelPlatforms: true
-    }).subscribe();
     this.dynamicDialogRef.close();
   }
 

@@ -1,5 +1,10 @@
 const providers = [
   {
+    id: 'ReaderFriend',
+    settingsKey: 'readerFriend',
+    labelKey: 'metadata.providers.readerFriend',
+  },
+  {
     id: 'KoreanWebnovel',
     settingsKey: 'koreanWebnovel',
     labelKey: 'metadata.providers.koreanWebnovel',

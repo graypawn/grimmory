@@ -19,7 +19,7 @@ import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {ProgressBar} from '@openng/optimus-ui/progressbar';
 import {MetadataRefreshType} from '../../../model/request/metadata-refresh-type.enum';
 import {Router} from '@angular/router';
-import {finalize, take} from 'rxjs/operators';
+import {take} from 'rxjs/operators';
 import {Menu} from '@openng/optimus-ui/menu';
 import {ResetProgressType, ResetProgressTypes} from '../../../../../shared/constants/reset-progress-type';
 import {DatePicker} from '@openng/optimus-ui/datepicker';
@@ -638,28 +638,6 @@ export class MetadataViewerComponent implements OnInit, AfterViewChecked {
         });
       }
     });
-  }
-
-  isRefreshingWebnovelPlatforms = false;
-
-  refreshWebnovelPlatforms(bookId: number): void {
-    this.isRefreshingWebnovelPlatforms = true;
-    this.bookService.refreshWebnovelPlatforms(bookId)
-      .pipe(finalize(() => this.isRefreshingWebnovelPlatforms = false))
-      .subscribe({
-        next: result => {
-          if (result.failedPlatforms.length) {
-            this.messageService.add({
-              severity: 'warn',
-              summary: this.t.translate('metadata.viewer.webnovelRefreshPartial'),
-              detail: result.failedPlatforms.join(', ')
-            });
-          } else {
-            this.messageService.add({severity: 'success', summary: this.t.translate('metadata.viewer.webnovelRefreshComplete')});
-          }
-        },
-        error: () => this.messageService.add({severity: 'error', summary: this.t.translate('metadata.viewer.webnovelRefreshFailed')})
-      });
   }
 
   quickRefresh(bookId: number) {

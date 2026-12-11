@@ -572,13 +572,6 @@
                 }
                 @if (currentUser.permissions.canEditMetadata || currentUser.permissions.admin) {
                   <p-button
-                    [label]="t('webnovelRefresh')"
-                    [icon]="isRefreshingWebnovelPlatforms ? 'pi pi-spin pi-spinner' : 'pi pi-refresh'"
-                    [disabled]="isRefreshingWebnovelPlatforms"
-                    [outlined]="true"
-                    (onClick)="refreshWebnovelPlatforms(book!.id)"
-                    class="mobile-icon-only" />
-                  <p-button
                     [label]="isAutoFetching ? t('fetchingBtn') : t('fetchMetadataBtn')"
                     [icon]="isAutoFetching ? 'pi pi-spin pi-spinner' : 'pi pi-bolt'"
                     [outlined]="true"
