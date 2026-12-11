@@ -4,6 +4,11 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -122,5 +127,93 @@ class WebnovelSearchTest {
         assertThat(search.parseMunpia(withHanja, "작품", List.of("취랑"))).containsExactly("webnovel:munpia:1");
         assertThat(search.parseMunpia(withHanja, "작품", List.of("취랑(別名)"))).isEmpty();
         assertThat(search.parseMunpia(bare, "작품", List.of("취랑(다른필명)"))).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void limitsMunpiaSearchToFirstTenResultsAndPrefersSerial() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("""
+                {"result":{"hasNext":true,"searchNovelTabDtos":[
+                    {"title":"작품 [D]","author":"작가","novelId":2,"ebook":true},
+                    {"title":"작품","author":"작가","novelId":1,"ebook":false}]}}
+                """);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        var service = new WebnovelSearch(client, JsonMapper.builder().build());
+        var result = service.search(WebnovelSearch.Platform.MUNPIA, "작품", List.of("작가"));
+
+        assertThat(result.selected()).contains("webnovel:munpia:1");
+        assertThat(result.ebookTags()).containsExactly("webnovel:munpia:2");
+        verify(client, times(1)).send(argThat(request ->
+                request.uri().getRawQuery().contains("tab=NOVEL")
+                        && request.uri().getRawQuery().contains("size=10&page=0")
+                        && request.uri().getRawQuery().contains("page=0")), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void naverChecksAtMostTenResultsAndDoesNotFollowNextPage() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        String ordinary = "<li><a class='pic'><img alt='다른 작품'></a><h3><a href='/novel/detail.series?productNo=1'></a></h3><span class='author'>다른 작가</span></li>";
+        String eleventh = "<li><a class='pic'><img alt='작품'></a><h3><a href='/novel/detail.series?productNo=2'></a></h3><span class='author'>작가</span></li>";
+        when(response.body()).thenReturn("<ul class='lst_list'>" + ordinary.repeat(10) + eleventh
+                + "</ul><span class='next'><a href='?page=2'>next</a></span>");
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        var service = new WebnovelSearch(client, JsonMapper.builder().build());
+        assertThat(service.search(WebnovelSearch.Platform.NAVER_SERIES, "작품", List.of("작가")).selected()).isEmpty();
+        verify(client, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void kakaoSearchesOnlyTenWebnovelResultsAndDoesNotFollowNextPage() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("""
+                {"result":{"is_end":false,"list":[
+                    {"title":"작품","authors":"작가","category_uid":11,"series_id":1}]}}
+                """);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        var service = new WebnovelSearch(client, JsonMapper.builder().build());
+        assertThat(service.search(WebnovelSearch.Platform.KAKAO, "작품", List.of("작가")).selected())
+                .contains("webnovel:kakao:1");
+        verify(client, times(1)).send(argThat(request -> request.uri().getRawQuery().contains("category_uid=11")
+                && request.uri().getRawQuery().contains("size=10&page=0")), any(HttpResponse.BodyHandler.class));
+    }
+
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void novelpiaChecksFirstTwentyFiveResultsWithoutFollowingNextPage() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        String other = "{\"novel_no\":1,\"novel_name\":\"다른 작품\",\"writer_nick\":\"다른 작가\"},";
+        String match = "{\"novel_no\":2709,\"novel_name\":\"마법 소년\",\"writer_nick\":\"안냥하세여\"}";
+        when(response.body()).thenReturn("{\"status\":200,\"total_cnt\":100,\"list\":[" + other.repeat(16) + match + "]}");
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+
+        var service = new WebnovelSearch(client, JsonMapper.builder().build());
+        assertThat(service.search(WebnovelSearch.Platform.NOVELPIA, "마법 소년", List.of("안냥하세여")).selected())
+                .contains("webnovel:novelpia:2709");
+        verify(client, times(1)).send(argThat(request -> request.uri().getRawQuery().contains("rows=25")
+                && request.uri().getRawQuery().contains("sort_col=count_good")
+                && request.uri().getRawQuery().contains("page=1")), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    void novelpiaIgnoresResultsAfterTwentyFive() throws Exception {
+        String other = "{\"novel_no\":1,\"novel_name\":\"다른 작품\",\"writer_nick\":\"다른 작가\"},";
+        String match = "{\"novel_no\":2709,\"novel_name\":\"마법 소년\",\"writer_nick\":\"안냥하세여\"}";
+        String json = "{\"status\":200,\"list\":[" + other.repeat(25) + match + "]}";
+        assertThat(search.novelpiaCandidates(json, "마법 소년", List.of("안냥하세여")).selected()).isEmpty();
     }
 }

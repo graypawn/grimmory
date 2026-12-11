@@ -56,14 +56,6 @@ public class WebnovelSearch {
             Set<String> preferred = serialTags.isEmpty() ? ebookTags : serialTags;
             return preferred.size() == 1 ? preferred.stream().findFirst() : Optional.empty();
         }
-
-        Candidates merge(Candidates other) {
-            Set<String> serial = new HashSet<>(serialTags);
-            Set<String> ebooks = new HashSet<>(ebookTags);
-            serial.addAll(other.serialTags);
-            ebooks.addAll(other.ebookTags);
-            return new Candidates(serial, ebooks);
-        }
     }
 
     public Candidates search(Platform platform, String title, List<String> authors) throws IOException, InterruptedException {
@@ -71,43 +63,31 @@ public class WebnovelSearch {
             return new Candidates(Set.of(), Set.of());
         }
         String keyword = URLEncoder.encode(baseTitle(title), StandardCharsets.UTF_8);
-        Candidates candidates = new Candidates(Set.of(), Set.of());
-        for (int page = 0; page < 20; page++) {
-            String url = switch (platform) {
-                case NAVER_SERIES -> "https://series.naver.com/search/search.series?t=novel&q=" + keyword + "&page=" + (page + 1);
-                case KAKAO -> "https://bff-page.kakao.com/api/gateway/api/v2/search/series?category_uid=0&is_complete=false&sort_type=ACCURACY&size=25&page=" + page + "&keyword=" + keyword;
-                case MUNPIA -> "https://www.munpia.com/api/v1/main/search?tab=ALL&sort=SIMILARITY&novelType=ALL&finishedOnly=false&adultMode=false&size=50&page=" + page + "&query=" + keyword;
-                case NOVELPIA -> "https://novelpia.com/proc/novel?cmd=novel_search&rows=30&search_type=novel_name&sort_col=last_viewdate&page=" + (page + 1) + "&search_val=" + keyword;
-            };
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .header("User-Agent", "Mozilla/5.0")
-                    .header("Accept", "application/json, text/html")
-                    .header("Referer", switch (platform) {
-                        case KAKAO -> "https://page.kakao.com/";
-                        case MUNPIA -> "https://www.munpia.com/";
-                        case NOVELPIA -> "https://novelpia.com/";
-                        case NAVER_SERIES -> "https://series.naver.com/";
-                    })
-                    .timeout(Duration.ofSeconds(20)).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) throw new IOException(platform + " search returned HTTP " + response.statusCode());
-            String body = response.body();
-            Candidates current = switch (platform) {
-                case NAVER_SERIES -> naverCandidates(body, title, authors);
-                case KAKAO -> kakaoCandidates(body, title, authors);
-                case MUNPIA -> munpiaCandidates(body, title, authors);
-                case NOVELPIA -> novelpiaCandidates(body, title, authors);
-            };
-            candidates = candidates.merge(current);
-            boolean hasNext = switch (platform) {
-                case NAVER_SERIES -> Jsoup.parse(body).selectFirst("span.next a[href]") != null;
-                case KAKAO -> !objectMapper.readTree(body).path("result").path("is_end").asBoolean(true);
-                case MUNPIA -> objectMapper.readTree(body).path("result").path("hasNext").asBoolean(false);
-                case NOVELPIA -> objectMapper.readTree(body).path("total_cnt").asInt() > (page + 1) * 30;
-            };
-            if (!hasNext) return candidates;
-        }
-        throw new IOException(platform + " search exceeded page limit");
+        String url = switch (platform) {
+            case NAVER_SERIES -> "https://series.naver.com/search/search.series?t=novel&q=" + keyword + "&page=1";
+            case KAKAO -> "https://bff-page.kakao.com/api/gateway/api/v2/search/series?category_uid=11&is_complete=false&sort_type=ACCURACY&size=10&page=0&keyword=" + keyword;
+            case MUNPIA -> "https://www.munpia.com/api/v1/main/search?tab=NOVEL&sort=SIMILARITY&novelType=ALL&finishedOnly=false&adultMode=false&size=10&page=0&query=" + keyword;
+            case NOVELPIA -> "https://novelpia.com/proc/novel?cmd=novel_search&rows=25&search_type=novel_name&sort_col=count_good&page=1&search_val=" + keyword;
+        };
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .header("User-Agent", "Mozilla/5.0")
+                .header("Accept", "application/json, text/html")
+                .header("Referer", switch (platform) {
+                    case KAKAO -> "https://page.kakao.com/";
+                    case MUNPIA -> "https://www.munpia.com/";
+                    case NOVELPIA -> "https://novelpia.com/";
+                    case NAVER_SERIES -> "https://series.naver.com/";
+                })
+                .timeout(Duration.ofSeconds(20)).GET().build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) throw new IOException(platform + " search returned HTTP " + response.statusCode());
+        String body = response.body();
+        return switch (platform) {
+            case NAVER_SERIES -> naverCandidates(body, title, authors);
+            case KAKAO -> kakaoCandidates(body, title, authors);
+            case MUNPIA -> munpiaCandidates(body, title, authors);
+            case NOVELPIA -> novelpiaCandidates(body, title, authors);
+        };
     }
 
     Candidates naverCandidates(String html, String title, List<String> authors) throws IOException {
@@ -117,7 +97,7 @@ public class WebnovelSearch {
         }
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
-        for (Element item : document.select("ul.lst_list > li")) {
+        for (Element item : document.select("ul.lst_list > li").stream().limit(10).toList()) {
             Element image = item.selectFirst("a.pic img[alt]");
             Element link = item.selectFirst("h3 a[href*=productNo=]");
             Element author = item.selectFirst(".author");
@@ -136,7 +116,9 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        int examined = 0;
         for (JsonNode item : list) {
+            if (examined++ == 10) break;
             String candidateTitle = item.path("title").asText("");
             if (item.path("category_uid").asInt() == 11
                     && matches(title, authors, candidateTitle, item.path("authors").asText(""))) {
@@ -152,7 +134,9 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        int examined = 0;
         for (JsonNode item : list) {
+            if (examined++ == 10) break;
             String candidateTitle = item.path("title").asText("");
             if (matches(title, authors, candidateTitle, item.path("author").asText(""))) {
                 boolean ebook = item.path("ebook").asBoolean(false) || isVolumeTitle(candidateTitle);
@@ -169,7 +153,9 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        int examined = 0;
         for (JsonNode item : list) {
+            if (examined++ == 25) break;
             String candidateTitle = item.path("novel_name").asText("");
             if (matches(title, authors, candidateTitle, item.path("writer_nick").asText(""))) {
                 addId(isVolumeTitle(candidateTitle) ? ebooks : serial, "novelpia", item.path("novel_no"));
