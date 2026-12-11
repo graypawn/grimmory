@@ -162,6 +162,8 @@ describe('ReaderStateService', () => {
     service.toggleHyphenate();
     service.updateFontSize(20);
     service.updateMaxInlineSize(-500);
+    expect(service.state().maxInlineSize).toBe(580);
+    service.updateMaxInlineSize(-500);
     service.updateMaxBlockSize(2000);
     service.setThemeByName('sepia');
     service.setFontFamily('12');

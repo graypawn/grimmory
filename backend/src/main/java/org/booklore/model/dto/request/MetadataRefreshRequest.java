@@ -18,6 +18,7 @@ public class MetadataRefreshRequest {
     private Long libraryId;
     private Set<Long> bookIds;
     private MetadataRefreshOptions refreshOptions;
+    private boolean webnovelPlatforms;
 
     public enum RefreshType {
         BOOKS, LIBRARY

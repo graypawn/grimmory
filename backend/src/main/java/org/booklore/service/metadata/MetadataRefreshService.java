@@ -28,6 +28,8 @@ import org.booklore.repository.MetadataFetchJobRepository;
 import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.parser.BookParser;
+import org.booklore.service.metadata.webnovel.WebnovelRefreshService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.booklore.task.TaskCancellationManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,9 +63,14 @@ public class MetadataRefreshService {
     private final PlatformTransactionManager transactionManager;
     private final AuthenticationService authenticationService;
     private final TaskCancellationManager cancellationManager;
+    private final ObjectProvider<WebnovelRefreshService> webnovelRefreshService;
 
 
     public void refreshMetadata(MetadataRefreshRequest request, String jobId) {
+        if (request.isWebnovelPlatforms()) {
+            refreshWebnovelPlatforms(request, jobId);
+            return;
+        }
         BookLoreUser user = authenticationService.getAuthenticatedUser();
         Long userId = user != null ? user.getId() : null;
         final Set<Long> bookIds = null;
@@ -160,7 +167,17 @@ public class MetadataRefreshService {
                             MetadataReplaceMode replaceMode = refreshOptions.getReplaceMode() != null 
                                     ? refreshOptions.getReplaceMode() 
                                     : MetadataReplaceMode.REPLACE_MISSING;
-                            updateBookMetadata(book, fetched, refreshOptions.isRefreshCovers(), refreshOptions.isMergeCategories(), replaceMode);
+                            boolean webnovelTags = metadataMap.containsKey(KoreanWebnovel)
+                                    && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isTags())
+                                    && isWebnovelSelected(refreshOptions);
+                            boolean hasOtherCover = metadataMap.entrySet().stream()
+                                    .filter(entry -> entry.getKey() != KoreanWebnovel)
+                                    .map(Map.Entry::getValue)
+                                    .anyMatch(metadata -> metadata.getThumbnailUrl() != null && !metadata.getThumbnailUrl().isBlank());
+                            boolean refreshCover = refreshOptions.isRefreshCovers()
+                                    && (!metadataMap.containsKey(KoreanWebnovel) || hasOtherCover);
+                            updateBookMetadata(book, fetched, refreshCover, refreshOptions.isMergeCategories(),
+                                    replaceMode, webnovelTags);
                         }
 
                         sendBatchProgressNotification(jobId, finalCompletedCount + 1, totalBooks, "Processed: " + book.getMetadata().getTitle(), MetadataFetchTaskStatus.IN_PROGRESS, bookReviewMode);
@@ -199,6 +216,66 @@ public class MetadataRefreshService {
             int totalBooksForError = bookIds != null ? bookIds.size() : 0;
             sendBatchProgressNotification(jobId, 0, totalBooksForError, "Fatal error during metadata refresh: " + fatal.getMessage(), MetadataFetchTaskStatus.ERROR, false);
             throw fatal;
+        }
+    }
+
+    private void refreshWebnovelPlatforms(MetadataRefreshRequest request, String jobId) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        Set<Long> bookIds = getBookEntities(request);
+        MetadataFetchJobEntity task = MetadataFetchJobEntity.builder()
+                .taskId(jobId)
+                .userId(user != null ? user.getId() : null)
+                .status(MetadataFetchTaskStatus.IN_PROGRESS)
+                .startedAt(Instant.now())
+                .totalBooksCount(bookIds.size())
+                .completedBooks(0)
+                .build();
+        metadataFetchJobRepository.save(task);
+        int completed = 0;
+        boolean failed = false;
+        boolean cancelled = false;
+        try {
+            for (Long bookId : bookIds) {
+                if (cancellationManager.isTaskCancelled(jobId)) {
+                    cancelTask(task);
+                    cancelled = true;
+                    return;
+                }
+                try {
+                    var result = webnovelRefreshService.getObject().refresh(bookId);
+                    if (!result.failedPlatforms().isEmpty()) {
+                        failed = true;
+                        sendBatchProgressNotification(jobId, completed, bookIds.size(),
+                                "Platform search failed for book " + bookId + ": " + result.failedPlatforms(),
+                                MetadataFetchTaskStatus.ERROR, false);
+                    }
+                } catch (Exception e) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("Webnovel refresh interrupted", e);
+                    }
+                    failed = true;
+                    log.warn("Webnovel refresh failed for book {}", bookId, e);
+                    sendBatchProgressNotification(jobId, completed, bookIds.size(),
+                            "Webnovel refresh failed for book " + bookId, MetadataFetchTaskStatus.ERROR, false);
+                }
+                completed++;
+                task.setCompletedBooks(completed);
+                metadataFetchJobRepository.save(task);
+                sendBatchProgressNotification(jobId, completed, bookIds.size(),
+                        "Processed book " + bookId, MetadataFetchTaskStatus.IN_PROGRESS, false);
+            }
+            if (failed) {
+                task.setStatus(MetadataFetchTaskStatus.ERROR);
+                task.setCompletedAt(Instant.now());
+                metadataFetchJobRepository.save(task);
+                sendBatchProgressNotification(jobId, completed, bookIds.size(),
+                        "Some webnovel platform searches failed", MetadataFetchTaskStatus.ERROR, false);
+                throw new IllegalStateException("Some webnovel platform searches failed");
+            }
+            completeTask(task, completed, bookIds.size(), false);
+        } finally {
+            if (!cancelled) cancellationManager.clearCancellation(jobId);
         }
     }
 
@@ -293,6 +370,11 @@ public class MetadataRefreshService {
     }
 
     public void updateBookMetadata(BookEntity bookEntity, BookMetadata metadata, boolean replaceCover, boolean mergeCategories, MetadataReplaceMode replaceMode) {
+        updateBookMetadata(bookEntity, metadata, replaceCover, mergeCategories, replaceMode, false);
+    }
+
+    private void updateBookMetadata(BookEntity bookEntity, BookMetadata metadata, boolean replaceCover, boolean mergeCategories,
+                                    MetadataReplaceMode replaceMode, boolean replacePlatformTags) {
         MetadataUpdateContext context = MetadataUpdateContext.builder()
                 .bookEntity(bookEntity)
                 .metadataUpdateWrapper(MetadataUpdateWrapper.builder()
@@ -303,6 +385,7 @@ public class MetadataRefreshService {
                 .replaceMode(replaceMode)
                 .mergeMoods(true)
                 .mergeTags(true)
+                .replacePlatformTags(replacePlatformTags)
                 .build();
 
         updateBookMetadata(context);
@@ -326,6 +409,11 @@ public class MetadataRefreshService {
     public List<MetadataProvider> prepareProviders(MetadataRefreshOptions refreshOptions) {
         Set<MetadataProvider> allProviders = EnumSet.noneOf(MetadataProvider.class);
         allProviders.addAll(getAllProvidersUsingIndividualFields(refreshOptions));
+        if (isWebnovelSelected(refreshOptions)
+                && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isTags())
+                && isProviderEnabled(KoreanWebnovel)) {
+            allProviders.add(KoreanWebnovel);
+        }
         return new ArrayList<>(allProviders);
     }
 
@@ -379,6 +467,17 @@ public class MetadataRefreshService {
         }
 
         return uniqueProviders;
+    }
+
+    private boolean isWebnovelSelected(MetadataRefreshOptions options) {
+        return options.isKoreanWebnovelProvider()
+                || (options.getFieldOptions() != null
+                && isProviderSelected(options.getFieldOptions().getTags(), KoreanWebnovel));
+    }
+
+    private boolean isProviderSelected(MetadataRefreshOptions.FieldProvider field, MetadataProvider provider) {
+        return field != null && (provider == field.getP1() || provider == field.getP2()
+                || provider == field.getP3() || provider == field.getP4());
     }
 
     protected void addProviderToSet(MetadataRefreshOptions.FieldProvider fieldProvider, Set<MetadataProvider> providerSet) {
@@ -747,7 +846,13 @@ public class MetadataRefreshService {
         }
 
         if (enabledFields.isTags()) {
-            if (metadataMap.containsKey(Hardcover)) {
+            if (metadataMap.containsKey(KoreanWebnovel) && isWebnovelSelected(refreshOptions)) {
+                Set<String> tags = new HashSet<>(Optional.ofNullable(metadataMap.get(KoreanWebnovel).getTags()).orElse(Set.of()));
+                if (metadataMap.containsKey(Hardcover) && metadataMap.get(Hardcover).getTags() != null) {
+                    tags.addAll(metadataMap.get(Hardcover).getTags());
+                }
+                metadata.setTags(tags);
+            } else if (metadataMap.containsKey(Hardcover)) {
                 metadata.setTags(metadataMap.get(Hardcover).getTags());
             }
         } else if (isReplaceAll && existingMetadata != null) {

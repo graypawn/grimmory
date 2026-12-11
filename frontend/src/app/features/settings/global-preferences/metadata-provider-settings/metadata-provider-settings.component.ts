@@ -136,7 +136,7 @@ export class MetadataProviderSettingsComponent {
     this.selectedAudibleDomain = metadataProviderSettings?.audible?.domain ?? 'com';
     this.selectedAppleBooksCountry = metadataProviderSettings?.appleBooks?.country ?? 'US';
     for (const provider of this.catalog.providers()) {
-      this.enabled[provider.id] = !!metadataProviderSettings?.[provider.settingsKey]?.enabled && !this.isToggleDisabled(provider.id);
+      this.enabled[provider.id] = (metadataProviderSettings?.[provider.settingsKey]?.enabled ?? (provider.id === 'KoreanWebnovel')) && !this.isToggleDisabled(provider.id);
     }
   }
 

@@ -130,4 +130,25 @@ describe('MetadataFetchOptionsComponent', () => {
     });
     expect(close).toHaveBeenCalledOnce();
   });
+
+  it('starts a platform refresh for the selected books', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        {provide: DynamicDialogConfig, useValue: {data: {bookIds: [1, 2], metadataRefreshType: MetadataRefreshType.BOOKS}}},
+        {provide: DynamicDialogRef, useValue: {close}},
+        {provide: TaskHelperService, useValue: {refreshMetadataTask}},
+        {provide: AppSettingsService, useValue: {appSettings: () => null}},
+      ]
+    });
+    const component = TestBed.runInInjectionContext(() => new MetadataFetchOptionsComponent());
+    component.ngOnInit();
+    component.onWebnovelSubmit();
+    expect(refreshMetadataTask).toHaveBeenCalledWith({
+      refreshType: MetadataRefreshType.BOOKS,
+      bookIds: [1, 2],
+      libraryId: undefined,
+      webnovelPlatforms: true,
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
 });

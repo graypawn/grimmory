@@ -1,5 +1,10 @@
 const providers = [
   {
+    id: 'KoreanWebnovel',
+    settingsKey: 'koreanWebnovel',
+    labelKey: 'metadata.providers.koreanWebnovel',
+  },
+  {
     id: 'OpenLibrary',
     settingsKey: 'openLibrary',
     labelKey: 'metadata.providers.openLibrary',

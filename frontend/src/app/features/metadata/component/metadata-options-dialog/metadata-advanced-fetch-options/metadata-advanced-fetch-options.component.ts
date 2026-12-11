@@ -45,10 +45,10 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
 
   readonly providerSpecificFields = computed<(keyof FieldOptions)[]>(() => [
     ...this.providerFields.fields().map(field => field.name),
-    'moods', 'tags',
+    'moods',
   ]);
 
-  readonly fields = computed<(keyof FieldOptions)[]>(() => [...this.nonProviderSpecificFields, ...this.providerSpecificFields()]);
+  readonly fields = computed<(keyof FieldOptions)[]>(() => [...this.nonProviderSpecificFields, ...this.providerSpecificFields(), 'tags']);
 
   readonly providerOptions = computed(() => this.sources.enabledProviders().map(provider => ({
     value: provider.id,
@@ -56,11 +56,13 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
   })));
   readonly providerOptionsWithClear = computed(() => [
     {value: 'Clear All', label: 'Clear All'},
-    ...this.providerOptions(),
+    ...this.providerOptions().filter(option => option.value !== 'KoreanWebnovel'),
   ]);
 
-  providerOptionsFor(selected: string | null) {
-    const enabled = this.providerOptions();
+  providerOptionsFor(selected: string | null, tags = false) {
+    const enabled = this.providerOptions().filter(option => tags
+      ? option.value === 'KoreanWebnovel' || option.value === 'Hardcover'
+      : option.value !== 'KoreanWebnovel');
     if (!selected || enabled.some(option => option.value === selected)) return enabled;
 
     const provider = this.sources.providers().find(provider => provider.id === selected);
@@ -125,6 +127,12 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
         }
       }
       this.fieldOptions = backendFieldOptions;
+      if (this.currentMetadataOptions.koreanWebnovelProvider) {
+        const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
+        const tags = this.fieldOptions.tags;
+        const slot = priorities.find(priority => tags[priority] === null);
+        if (slot) tags[slot] = 'KoreanWebnovel';
+      }
 
       if (this.currentMetadataOptions.enabledFields) {
         this.enabledFields = {...this.enabledFields, ...this.currentMetadataOptions.enabledFields};
@@ -149,7 +157,7 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
 
   submit() {
     const allFieldsHaveProvider = Object.entries(this.fieldOptions).every(([field, opt]) =>
-      !this.enabledFields[field as keyof FieldOptions] ||
+      field === 'tags' || !this.enabledFields[field as keyof FieldOptions] ||
       this.isProviderSpecificField(field as keyof FieldOptions) ||
       opt.p1 !== null || opt.p2 !== null || opt.p3 !== null || opt.p4 !== null
     );
@@ -157,13 +165,20 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
     if (allFieldsHaveProvider) {
       this.justSubmitted = true;
 
+      const fieldOptions = this.deepCloneFieldOptions(this.fieldOptions);
+      const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
+      const koreanWebnovelProvider = priorities.some(priority => fieldOptions.tags[priority] === 'KoreanWebnovel');
+      for (const priority of priorities) {
+        if (fieldOptions.tags[priority] === 'KoreanWebnovel') fieldOptions.tags[priority] = null;
+      }
       const metadataRefreshOptions: MetadataRefreshOptions = {
         libraryId: null,
+        ...(koreanWebnovelProvider ? {koreanWebnovelProvider: true} : {}),
         refreshCovers: this.refreshCovers,
         mergeCategories: this.mergeCategories,
         reviewBeforeApply: this.reviewBeforeApply,
         replaceMode: this.replaceMode,
-        fieldOptions: this.fieldOptions,
+        fieldOptions,
         enabledFields: this.enabledFields
       };
 

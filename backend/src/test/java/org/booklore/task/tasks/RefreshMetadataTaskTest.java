@@ -151,4 +151,14 @@ class RefreshMetadataTaskTest {
 
         assertThrows(CancellationException.class, () -> refreshMetadataTask.execute(taskCreateRequest));
     }
+
+    @Test
+    void webnovelRefreshRequiresMetadataEditPermission() {
+        metadataRefreshRequest.setRefreshType(MetadataRefreshRequest.RefreshType.BOOKS);
+        metadataRefreshRequest.setBookIds(Set.of(1L));
+        metadataRefreshRequest.setWebnovelPlatforms(true);
+        assertThrows(APIException.class, () -> refreshMetadataTask.validatePermissions(user, taskCreateRequest));
+        user.getPermissions().setCanEditMetadata(true);
+        assertDoesNotThrow(() -> refreshMetadataTask.validatePermissions(user, taskCreateRequest));
+    }
 }

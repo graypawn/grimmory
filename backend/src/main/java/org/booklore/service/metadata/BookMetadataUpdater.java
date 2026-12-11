@@ -69,7 +69,7 @@ public class BookMetadataUpdater {
         MetadataUpdateWrapper wrapper = context.getMetadataUpdateWrapper();
         boolean mergeCategories = context.isMergeCategories();
         boolean mergeMoods = context.isMergeMoods();
-        boolean mergeTags = context.isMergeTags();
+        boolean mergeTags = context.isMergeTags() && !context.isReplacePlatformTags();
         boolean updateThumbnail = context.isUpdateThumbnail();
         MetadataReplaceMode replaceMode = context.getReplaceMode();
 
@@ -109,7 +109,7 @@ public class BookMetadataUpdater {
         updateAuthorsIfNeeded(newMetadata, metadata, clearFlags, mergeCategories, replaceMode);
         updateCategoriesIfNeeded(newMetadata, metadata, clearFlags, mergeCategories, replaceMode);
         updateMoodsIfNeeded(newMetadata, metadata, clearFlags, mergeMoods, replaceMode);
-        updateTagsIfNeeded(newMetadata, metadata, clearFlags, mergeTags, replaceMode);
+        updateTagsIfNeeded(newMetadata, metadata, clearFlags, mergeTags, context.isReplacePlatformTags() ? MetadataReplaceMode.REPLACE_ALL : replaceMode);
         bookReviewUpdateService.updateBookReviews(newMetadata, metadata, clearFlags, mergeCategories);
         boolean hasUpdatedThumbnail = updateThumbnailIfNeeded(bookId, bookEntity, newMetadata, metadata, updateThumbnail, bookType);
         updateAudiobookMetadataIfNeeded(bookEntity, newMetadata, metadata, clearFlags, replaceMode);

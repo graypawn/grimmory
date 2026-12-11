@@ -15,6 +15,7 @@ import org.booklore.service.metadata.BookMetadataService;
 import org.booklore.service.metadata.MetadataManagementService;
 import org.booklore.service.metadata.MetadataMatchService;
 import org.booklore.service.metadata.MetadataProviderService;
+import org.booklore.service.metadata.webnovel.WebnovelRefreshService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,6 +35,14 @@ public class MetadataController {
     private final MetadataMatchService metadataMatchService;
     private final MetadataManagementService metadataManagementService;
     private final MetadataProviderService metadataProviderService;
+    private final WebnovelRefreshService webnovelRefreshService;
+
+    @PostMapping("/{bookId}/metadata/webnovel-refresh")
+    @PreAuthorize("@securityUtil.canEditMetadata() or @securityUtil.isAdmin()")
+    @CheckBookAccess(bookIdParam = "bookId")
+    public WebnovelRefreshService.RefreshResult refreshWebnovelPlatforms(@PathVariable long bookId) {
+        return webnovelRefreshService.refresh(bookId);
+    }
 
     @Operation(summary = "Get prospective metadata for a book", description = "Fetch prospective metadata for a book by its ID. Requires metadata edit permission or admin.")
     @ApiResponse(responseCode = "200", description = "Prospective metadata returned successfully")

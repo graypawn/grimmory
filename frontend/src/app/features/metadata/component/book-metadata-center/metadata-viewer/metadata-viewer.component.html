@@ -233,9 +233,15 @@
                 <div class="tag-scroll">
                   <div class="tag-container">
                     @for (tag of book.metadata!.tags; track tag) {
-                      <a role="button" tabindex="0" (click)="goToTag(tag)" (keydown.enter)="goToTag(tag)" class="tag-clickable">
-                        <app-tag color="green" size="xs">{{ tag }}</app-tag>
-                      </a>
+                      @if (parseWebnovelPlatformTag(tag); as platform) {
+                        <a [href]="platform.url" target="_blank" rel="noopener noreferrer" class="tag-clickable">
+                          <app-tag color="blue" size="xs">{{ platform.label }}</app-tag>
+                        </a>
+                      } @else {
+                        <a role="button" tabindex="0" (click)="goToTag(tag)" (keydown.enter)="goToTag(tag)" class="tag-clickable">
+                          <app-tag color="green" size="xs">{{ tag }}</app-tag>
+                        </a>
+                      }
                     }
                   </div>
                 </div>
@@ -565,6 +571,13 @@
                   }
                 }
                 @if (currentUser.permissions.canEditMetadata || currentUser.permissions.admin) {
+                  <p-button
+                    [label]="t('webnovelRefresh')"
+                    [icon]="isRefreshingWebnovelPlatforms ? 'pi pi-spin pi-spinner' : 'pi pi-refresh'"
+                    [disabled]="isRefreshingWebnovelPlatforms"
+                    [outlined]="true"
+                    (onClick)="refreshWebnovelPlatforms(book!.id)"
+                    class="mobile-icon-only" />
                   <p-button
                     [label]="isAutoFetching ? t('fetchingBtn') : t('fetchMetadataBtn')"
                     [icon]="isAutoFetching ? 'pi pi-spin pi-spinner' : 'pi pi-bolt'"

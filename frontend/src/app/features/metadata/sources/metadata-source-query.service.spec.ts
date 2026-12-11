@@ -9,6 +9,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {API_CONFIG} from '../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync, sseResponse, sseStream} from '../../../core/testing/query-testing';
 import {AuthService} from '../../../shared/service/auth.service';
+import {METADATA_PROVIDER_LIST} from '../../../shared/metadata/metadata-providers';
 import {metadataSourceQueryKeys} from './metadata-source-query-keys';
 import {MetadataSourceQueryService} from './metadata-source-query.service';
 import type {CoverSearchParams, MetadataSearchParams} from './metadata-source-query.models';
@@ -125,7 +126,8 @@ describe('MetadataSourceQueryService', () => {
       {name: 'Bookwyrm', enabled: true},
     ]);
 
-    expect(service.providers()).toHaveLength(11);
+    expect(service.providers()).toHaveLength(METADATA_PROVIDER_LIST.length);
+    expect(service.providers().find(provider => provider.id === 'KoreanWebnovel')?.enabled).toBe(false);
     expect(service.enabledProviders().map(provider => provider.id)).toEqual(['Amazon']);
   });
 

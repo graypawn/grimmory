@@ -1891,4 +1891,21 @@ class BookMetadataUpdaterTest {
             }
         }
     }
+
+    @Test
+    void platformTagsReplaceOldIdEvenWhenOtherFieldsOnlyFillMissing() {
+        TagEntity previous = TagEntity.builder().id(1L).name("webnovel:munpia:2").build();
+        TagEntity replacement = TagEntity.builder().id(2L).name("webnovel:munpia:1").build();
+        metadataEntity.getTags().add(previous);
+        when(tagRepository.findByName("webnovel:munpia:1")).thenReturn(Optional.of(replacement));
+        BookMetadata incoming = BookMetadata.builder().tags(Set.of("webnovel:munpia:1")).build();
+        MetadataUpdateContext context = buildContext(incoming, MetadataReplaceMode.REPLACE_MISSING);
+        context.setMergeTags(true);
+        context.setReplacePlatformTags(true);
+        try (MockedStatic<MetadataChangeDetector> mcd = mockStatic(MetadataChangeDetector.class)) {
+            mockSettingsAndChangeDetector(mcd, true, true);
+            updater.setBookMetadata(context);
+            assertThat(metadataEntity.getTags()).containsExactly(replacement);
+        }
+    }
 }

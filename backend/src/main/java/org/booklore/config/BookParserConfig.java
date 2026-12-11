@@ -2,6 +2,7 @@ package org.booklore.config;
 
 import org.booklore.model.enums.MetadataProvider;
 import org.booklore.service.metadata.parser.*;
+import org.booklore.service.metadata.webnovel.KoreanWebnovelParser;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -22,7 +23,8 @@ public class BookParserConfig {
             LubimyCzytacParser lubimyczytacParser,
             AudibleParser audibleParser,
             AppleBooksParser appleBooksParser,
-            OpenLibraryParser openLibraryParser
+            OpenLibraryParser openLibraryParser,
+            KoreanWebnovelParser koreanWebnovelParser
     ) {
         return Map.ofEntries(
                 Map.entry(MetadataProvider.OpenLibrary, openLibraryParser),
@@ -35,7 +37,8 @@ public class BookParserConfig {
                 Map.entry(MetadataProvider.Lubimyczytac, lubimyczytacParser),
                 Map.entry(MetadataProvider.Ranobedb, ranobedbParser),
                 Map.entry(MetadataProvider.Audible, audibleParser),
-                Map.entry(MetadataProvider.AppleBooks, appleBooksParser)
+                Map.entry(MetadataProvider.AppleBooks, appleBooksParser),
+                Map.entry(MetadataProvider.KoreanWebnovel, koreanWebnovelParser)
         );
     }
 }

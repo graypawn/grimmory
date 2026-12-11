@@ -1198,4 +1198,48 @@ class MetadataRefreshServiceTest {
             assertThat(result).isEmpty();
         }
     }
+
+    @Test
+    void koreanWebnovelProviderMergesPlatformAndExistingTags() {
+        var options = MetadataRefreshOptions.builder()
+                .fieldOptions(MetadataRefreshOptions.FieldOptions.builder()
+                        .tags(MetadataRefreshOptions.FieldProvider.builder().p1(MetadataProvider.KoreanWebnovel).build())
+                        .build())
+                .build();
+        var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
+                .tags(Set.of("판타지", "webnovel:munpia:104753")).build();
+        var result = service.buildFetchMetadata(BookMetadata.builder().tags(Set.of("판타지")).build(), 1L,
+                options, Map.of(MetadataProvider.KoreanWebnovel, provider));
+        assertThat(result.getTags()).containsExactlyInAnyOrder("판타지", "webnovel:munpia:104753");
+    }
+
+    @Test
+    void koreanWebnovelProviderDoesNotUpdateDisabledTags() {
+        var enabled = new MetadataRefreshOptions.EnabledFields();
+        enabled.setTags(false);
+        var options = MetadataRefreshOptions.builder().enabledFields(enabled)
+                .fieldOptions(MetadataRefreshOptions.FieldOptions.builder()
+                        .tags(MetadataRefreshOptions.FieldProvider.builder().p1(MetadataProvider.KoreanWebnovel).build())
+                        .build())
+                .replaceMode(MetadataReplaceMode.REPLACE_ALL).build();
+        var existing = BookMetadata.builder().tags(Set.of("원래 태그")).build();
+        var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
+                .tags(Set.of("webnovel:munpia:104753")).build();
+        var result = service.buildFetchMetadata(existing, 1L, options, Map.of(MetadataProvider.KoreanWebnovel, provider));
+        assertThat(result.getTags()).containsExactly("원래 태그");
+    }
+
+    @Test
+    void libraryWebnovelOptionEnablesProviderWithoutPersistingAnUnknownEnum() {
+        var parser = mock(BookParser.class);
+        when(parser.isEnabled()).thenReturn(true);
+        when(parserMap.get(MetadataProvider.KoreanWebnovel)).thenReturn(parser);
+        var options = MetadataRefreshOptions.builder().koreanWebnovelProvider(true).build();
+        assertThat(service.prepareProviders(options)).contains(MetadataProvider.KoreanWebnovel);
+        var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
+                .tags(Set.of("webnovel:munpia:104753")).build();
+        assertThat(service.buildFetchMetadata(BookMetadata.builder().build(), 1L, options,
+                Map.of(MetadataProvider.KoreanWebnovel, provider)).getTags())
+                .containsExactly("webnovel:munpia:104753");
+    }
 }

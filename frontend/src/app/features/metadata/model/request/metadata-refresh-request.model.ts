@@ -6,4 +6,5 @@ export interface MetadataRefreshRequest {
   libraryId?: number;
   bookIds?: number[];
   refreshOptions?: MetadataRefreshOptions;
+  webnovelPlatforms?: boolean;
 }

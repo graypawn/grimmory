@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 
 import static org.booklore.exception.ApiError.PERMISSION_DENIED;
 import static org.booklore.model.enums.UserPermission.CAN_BULK_AUTO_FETCH_METADATA;
+import static org.booklore.model.enums.UserPermission.CAN_EDIT_METADATA;
+import static org.booklore.model.enums.UserPermission.IS_ADMIN;
 
 @AllArgsConstructor
 @Component
@@ -25,6 +27,10 @@ public class RefreshMetadataTask implements Task {
     public void validatePermissions(BookLoreUser user, TaskCreateRequest request) {
         MetadataRefreshRequest refreshRequest = request.getOptionsAs(MetadataRefreshRequest.class);
 
+        if (refreshRequest.isWebnovelPlatforms() && !CAN_EDIT_METADATA.isGranted(user.getPermissions())
+                && !IS_ADMIN.isGranted(user.getPermissions())) {
+            throw PERMISSION_DENIED.createException(CAN_EDIT_METADATA);
+        }
         if (requiresBulkPermission(refreshRequest) &&
             !CAN_BULK_AUTO_FETCH_METADATA.isGranted(user.getPermissions())) {
             throw PERMISSION_DENIED.createException(CAN_BULK_AUTO_FETCH_METADATA);

@@ -2,7 +2,7 @@ import {computed, effect, inject, Service} from '@angular/core';
 import {lastValueFrom, Observable, throwError} from 'rxjs';
 import {HttpClient, HttpErrorResponse, HttpParams} from '@angular/common/http';
 import {catchError, tap} from 'rxjs/operators';
-import {Book, BookDeletionResponse, BookSetting, BookStatusUpdateResponse, CreatePhysicalBookRequest, PersonalRatingUpdateResponse, ReadStatus} from '../model/book.model';
+import {Book, BookMetadata, BookDeletionResponse, BookSetting, BookStatusUpdateResponse, CreatePhysicalBookRequest, PersonalRatingUpdateResponse, ReadStatus} from '../model/book.model';
 import {API_CONFIG} from '../../../core/config/api-config';
 import {MessageService} from '@openng/optimus-ui/api';
 import {ResetProgressType} from '../../../shared/constants/reset-progress-type';
@@ -22,6 +22,7 @@ import {
   invalidateAllBookCaches,
   invalidateDeletedBookQueries,
   patchBooksInCache,
+  patchBookMetadataInCache,
 } from './legacy-book-cache';
 
 @Service()
@@ -62,6 +63,12 @@ export class BookService {
         this.queryClient.removeQueries({queryKey: BOOKS_QUERY_KEY});
       }
     });
+  }
+
+  refreshWebnovelPlatforms(bookId: number): Observable<{metadata: BookMetadata; failedPlatforms: string[]}> {
+    return this.http.post<{metadata: BookMetadata; failedPlatforms: string[]}>(`${this.url}/${bookId}/metadata/webnovel-refresh`, {}).pipe(
+      tap(result => patchBookMetadataInCache(this.queryClient, bookId, result.metadata))
+    );
   }
 
   private getBooksQueryOptions() {
