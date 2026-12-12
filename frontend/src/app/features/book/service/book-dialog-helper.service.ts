@@ -1,4 +1,4 @@
-import {inject, Service} from '@angular/core';
+import {inject, InjectionToken, Service, type Type} from '@angular/core';
 import {DynamicDialogRef} from '@openng/optimus-ui/dynamicdialog';
 import {DialogLauncherService, DialogSize, DialogStyle} from '../../../shared/services/dialog-launcher.service';
 import {MetadataRefreshType} from '../../metadata/model/request/metadata-refresh-type.enum';
@@ -12,10 +12,19 @@ interface MetadataRefreshDialogContext {
   libraryId?: number;
 }
 
+export const BOOK_DETAILS_DIALOG_LOADER = new InjectionToken<() => Promise<Type<unknown>>>('Book details dialog loader', {
+  providedIn: 'root',
+  factory: () => async () => {
+    const {BookMetadataCenterComponent} = await import('../../metadata/component/book-metadata-center/book-metadata-center.component');
+    return BookMetadataCenterComponent;
+  },
+});
+
 @Service()
 export class BookDialogHelperService {
 
   private readonly dialogLauncherService = inject(DialogLauncherService);
+  private readonly loadBookDetailsDialog = inject(BOOK_DETAILS_DIALOG_LOADER);
 
   private openDialog(component: unknown, options: object): DynamicDialogRef | null {
     return this.dialogLauncherService.openDialog(component, options);
@@ -23,8 +32,8 @@ export class BookDialogHelperService {
 
   async openBookDetailsDialog(bookId: number): Promise<DynamicDialogRef | null> {
     return this.dialogLauncherService.launchLazyDialog(async () => {
-      const {BookMetadataCenterComponent} = await import('../../metadata/component/book-metadata-center/book-metadata-center.component');
-      return this.openDialog(BookMetadataCenterComponent, {
+      const component = await this.loadBookDetailsDialog();
+      return this.openDialog(component, {
         showHeader: false,
         styleClass: `book-details-dialog ${DialogSize.FULL} ${DialogStyle.MINIMAL}`,
         data: {

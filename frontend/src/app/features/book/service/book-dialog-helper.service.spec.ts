@@ -2,7 +2,9 @@ import {TestBed} from '@angular/core/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {DialogLauncherService} from '../../../shared/services/dialog-launcher.service';
-import {BookDialogHelperService} from './book-dialog-helper.service';
+import {BOOK_DETAILS_DIALOG_LOADER, BookDialogHelperService} from './book-dialog-helper.service';
+
+class BookMetadataCenterStub {}
 
 describe('BookDialogHelperService', () => {
   let service: BookDialogHelperService;
@@ -21,6 +23,7 @@ describe('BookDialogHelperService', () => {
       providers: [
         BookDialogHelperService,
         {provide: DialogLauncherService, useValue: dialogLauncherService},
+        {provide: BOOK_DETAILS_DIALOG_LOADER, useValue: async () => BookMetadataCenterStub},
       ],
     });
 
@@ -35,14 +38,14 @@ describe('BookDialogHelperService', () => {
     const dialogRef = await service.openBookDetailsDialog(42);
 
     expect(dialogLauncherService.openDialog).toHaveBeenCalledWith(
-      expect.any(Function),
+      BookMetadataCenterStub,
       expect.objectContaining({
         showHeader: false,
         data: {bookId: 42},
       })
     );
     expect(dialogRef).toEqual({id: 'dialog-ref'});
-  }, 15_000);
+  });
 
   it('returns null instead of opening the shelf assigner when no inputs are provided', async () => {
     const dialogRef = await service.openShelfAssignerDialog(null, null);
