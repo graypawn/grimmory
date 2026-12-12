@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -31,27 +33,43 @@ public class KoreanWebnovelParser implements BookParser {
 
     @Override
     public List<BookMetadata> fetchMetadata(Book book, FetchMetadataRequest request) {
+        BookMetadata metadata = fetchSelectedMetadata(book, request, true, true);
+        return metadata == null ? List.of() : List.of(metadata);
+    }
+
+    public BookMetadata fetchSelectedMetadata(Book book, FetchMetadataRequest request, boolean links, boolean genres) {
         BookMetadata existing = book.getMetadata();
-        if (existing == null) return List.of();
+        if (existing == null) return null;
         BookMetadata query = existing.toBuilder()
                 .title(request != null && request.getTitle() != null ? request.getTitle() : existing.getTitle())
                 .authors(request != null && request.getAuthor() != null
                         ? Arrays.stream(request.getAuthor().split(",")).map(String::trim).filter(author -> !author.isEmpty()).toList()
                         : existing.getAuthors())
                 .build();
-        WebnovelRefreshService service = refreshService.getObject();
-        var result = service.searchPlatforms(query);
-        if (!result.failedPlatforms().isEmpty()) {
-            log.warn("Korean webnovel search failed on platforms {}", result.failedPlatforms());
+        Set<String> categories = genres
+                ? new HashSet<>(WebnovelGenres.fromTitle(WebnovelSearch.workTitle(query.getTitle())))
+                : Set.of();
+        String description = null;
+        boolean needsPlatformGenres = genres && !WebnovelGenres.isComplete(categories);
+        if (links) {
+            WebnovelRefreshService service = refreshService.getObject();
+            var result = service.searchPlatforms(query);
+            if (!result.failedPlatforms().isEmpty()) {
+                log.warn("Korean webnovel search failed on platforms {}", result.failedPlatforms());
+            }
+            description = service.mergeDescription(query, result);
+            if (needsPlatformGenres) categories.addAll(service.genresFromMatches(result.found()));
+        } else if (needsPlatformGenres) {
+            categories.addAll(refreshService.getObject().searchGenres(query));
         }
-        String description = service.mergeDescription(query, result);
-        if (description == null) return List.of();
-        return List.of(BookMetadata.builder()
+        if (description == null && categories.isEmpty()) return null;
+        return BookMetadata.builder()
                 .provider(MetadataProvider.KoreanWebnovel)
                 .title(query.getTitle())
                 .authors(query.getAuthors())
                 .description(description)
-                .build());
+                .categories(categories.isEmpty() ? null : categories)
+                .build();
     }
 
     @Override

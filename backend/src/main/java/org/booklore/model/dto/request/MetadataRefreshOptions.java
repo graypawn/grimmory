@@ -18,6 +18,7 @@ public class MetadataRefreshOptions {
     private boolean mergeCategories;
     private Boolean reviewBeforeApply;
     private boolean koreanWebnovelProvider;
+    private Integer koreanWebnovelGenrePriority;
     /**
      * Controls how fetched metadata replaces existing metadata.
      * REPLACE_ALL: Replace all fields with fetched values (even if existing values are present)

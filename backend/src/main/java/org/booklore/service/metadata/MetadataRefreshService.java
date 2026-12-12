@@ -30,6 +30,7 @@ import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.parser.BookParser;
 import org.booklore.service.metadata.webnovel.WebnovelRefreshService;
 import org.booklore.service.metadata.webnovel.WebnovelLinks;
+import org.booklore.service.metadata.webnovel.KoreanWebnovelParser;
 import org.springframework.beans.factory.ObjectProvider;
 import org.booklore.task.TaskCancellationManager;
 import org.springframework.stereotype.Service;
@@ -144,7 +145,8 @@ public class MetadataRefreshService {
                         }
 
                         reportProgressIfNeeded(task, jobId, finalCompletedCount, totalBooks, book, isReviewMode);
-                        Map<MetadataProvider, BookMetadata> metadataMap = fetchMetadataForBook(providers, book);
+                        Book mappedBook = bookMapper.toBook(book);
+                        Map<MetadataProvider, BookMetadata> metadataMap = fetchMetadataForBook(providers, mappedBook, refreshOptions);
                         if (providers.contains(GoodReads)) {
                             try {
                                 Thread.sleep(ThreadLocalRandom.current().nextLong(500, 1500));
@@ -157,7 +159,7 @@ public class MetadataRefreshService {
                         BookMetadata fetched = null;
                         boolean bookReviewMode = false;
                         if (refreshOptions != null) {
-                            fetched = buildFetchMetadata(bookMapper.toBook(book).getMetadata(), book.getId(), refreshOptions, metadataMap);
+                            fetched = buildFetchMetadata(mappedBook.getMetadata(), book.getId(), refreshOptions, metadataMap);
                             bookReviewMode = Boolean.TRUE.equals(refreshOptions.getReviewBeforeApply());
                         }
 
@@ -292,8 +294,13 @@ public class MetadataRefreshService {
     }
 
     public Map<MetadataProvider, BookMetadata> fetchMetadataForBook(List<MetadataProvider> providers, Book book) {
+        return fetchMetadataForBook(providers, book, null);
+    }
+
+    public Map<MetadataProvider, BookMetadata> fetchMetadataForBook(List<MetadataProvider> providers, Book book,
+                                                                  MetadataRefreshOptions options) {
         return providers.stream()
-                .map(provider -> fetchTopMetadataFromAProvider(provider, book))
+                .map(provider -> fetchTopMetadataFromAProvider(provider, book, options))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(
                         BookMetadata::getProvider,
@@ -303,15 +310,7 @@ public class MetadataRefreshService {
     }
 
     public Map<MetadataProvider, BookMetadata> fetchMetadataForBook(List<MetadataProvider> providers, BookEntity bookEntity) {
-        Book book = bookMapper.toBook(bookEntity);
-        return providers.stream()
-                .map(provider -> fetchTopMetadataFromAProvider(provider, book))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(
-                        BookMetadata::getProvider,
-                        metadata -> metadata,
-                        (existing, replacement) -> existing
-                ));
+        return fetchMetadataForBook(providers, bookMapper.toBook(bookEntity));
     }
 
     private void reportProgressIfNeeded(MetadataFetchJobEntity task, String taskId, int completedCount, int total, BookEntity book, boolean isReviewMode) {
@@ -402,8 +401,7 @@ public class MetadataRefreshService {
         Set<MetadataProvider> allProviders = EnumSet.noneOf(MetadataProvider.class);
         allProviders.addAll(getAllProvidersUsingIndividualFields(refreshOptions));
         allProviders.remove(KoreanWebnovel);
-        if (isWebnovelSelected(refreshOptions)
-                && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isDescription())
+        if ((fetchWebnovelLinks(refreshOptions) || fetchWebnovelGenres(refreshOptions))
                 && isProviderEnabled(KoreanWebnovel)) {
             allProviders.add(KoreanWebnovel);
         }
@@ -469,6 +467,29 @@ public class MetadataRefreshService {
                 || isProviderSelected(options.getFieldOptions().getTags(), KoreanWebnovel)));
     }
 
+    private boolean fetchWebnovelLinks(MetadataRefreshOptions options) {
+        return isWebnovelSelected(options)
+                && (options.getEnabledFields() == null || options.getEnabledFields().isDescription());
+    }
+
+    private boolean fetchWebnovelGenres(MetadataRefreshOptions options) {
+        return (options.getEnabledFields() == null || options.getEnabledFields().isCategories())
+                && isProviderSelected(genreProviders(options), KoreanWebnovel);
+    }
+
+    private MetadataRefreshOptions.FieldProvider genreProviders(MetadataRefreshOptions options) {
+        var providers = options.getFieldOptions() == null ? null : options.getFieldOptions().getCategories();
+        Integer priority = options.getKoreanWebnovelGenrePriority();
+        if (priority == null || priority < 1 || priority > 4) return providers;
+
+        return MetadataRefreshOptions.FieldProvider.builder()
+                .p1(priority == 1 ? KoreanWebnovel : providers == null ? null : providers.getP1())
+                .p2(priority == 2 ? KoreanWebnovel : providers == null ? null : providers.getP2())
+                .p3(priority == 3 ? KoreanWebnovel : providers == null ? null : providers.getP3())
+                .p4(priority == 4 ? KoreanWebnovel : providers == null ? null : providers.getP4())
+                .build();
+    }
+
     private boolean isProviderSelected(MetadataRefreshOptions.FieldProvider field, MetadataProvider provider) {
         return field != null && (provider == field.getP1() || provider == field.getP2()
                 || provider == field.getP3() || provider == field.getP4());
@@ -490,13 +511,21 @@ public class MetadataRefreshService {
     }
 
     public BookMetadata fetchTopMetadataFromAProvider(MetadataProvider provider, Book book) {
+        return fetchTopMetadataFromAProvider(provider, book, null);
+    }
+
+    private BookMetadata fetchTopMetadataFromAProvider(MetadataProvider provider, Book book, MetadataRefreshOptions options) {
         var parser = getParser(provider);
 
         if (!parser.isEnabled()) {
             return null;
         }
 
-        return parser.fetchTopMetadata(book, buildFetchMetadataRequestFromBook(book));
+        var request = buildFetchMetadataRequestFromBook(book);
+        if (options != null && parser instanceof KoreanWebnovelParser webnovel) {
+            return webnovel.fetchSelectedMetadata(book, request, fetchWebnovelLinks(options), fetchWebnovelGenres(options));
+        }
+        return parser.fetchTopMetadata(book, request);
     }
 
     private BookParser getParser(MetadataProvider provider) {
@@ -849,10 +878,14 @@ public class MetadataRefreshService {
         }
 
         if (enabledFields.isCategories()) {
+            var genreProviders = genreProviders(refreshOptions);
             if (refreshOptions.isMergeCategories()) {
-                metadata.setCategories(getAllCategories(metadataMap, fieldOptions.getCategories(), BookMetadata::getCategories));
+                var categories = getAllCategories(metadataMap, genreProviders, BookMetadata::getCategories);
+                if (!categories.isEmpty() || !isProviderSelected(genreProviders, KoreanWebnovel)) {
+                    metadata.setCategories(categories);
+                }
             } else {
-                metadata.setCategories(resolveFieldAsSet(metadataMap, fieldOptions.getCategories(), BookMetadata::getCategories));
+                metadata.setCategories(resolveFieldAsSet(metadataMap, genreProviders, BookMetadata::getCategories));
             }
         } else if (isReplaceAll && existingMetadata != null) {
             metadata.setCategories(existingMetadata.getCategories());

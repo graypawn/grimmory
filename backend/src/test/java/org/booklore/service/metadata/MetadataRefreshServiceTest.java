@@ -1244,4 +1244,28 @@ class MetadataRefreshServiceTest {
                 Map.of(MetadataProvider.KoreanWebnovel, provider)).getDescription())
                 .contains("https://novel.munpia.com/104753");
     }
+
+    @Test
+    void usesKoreanWebnovelAtTheSavedGenrePriorityAndFallsBackToTheNextProvider() {
+        var parser = mock(BookParser.class);
+        when(parser.isEnabled()).thenReturn(true);
+        when(parserMap.get(MetadataProvider.KoreanWebnovel)).thenReturn(parser);
+        when(parserMap.get(MetadataProvider.GoodReads)).thenReturn(parser);
+        var options = MetadataRefreshOptions.builder().koreanWebnovelGenrePriority(2)
+                .fieldOptions(MetadataRefreshOptions.FieldOptions.builder()
+                        .categories(MetadataRefreshOptions.FieldProvider.builder().p3(MetadataProvider.GoodReads).build())
+                        .build())
+                .build();
+        options.getEnabledFields().setDescription(false);
+        assertThat(service.prepareProviders(options)).contains(MetadataProvider.KoreanWebnovel);
+        var existing = BookMetadata.builder().build();
+        var webnovel = BookMetadata.builder().categories(Set.of("무협")).build();
+        var goodreads = BookMetadata.builder().categories(Set.of("Fantasy")).build();
+
+        assertThat(service.buildFetchMetadata(existing, 1L, options,
+                Map.of(MetadataProvider.KoreanWebnovel, webnovel, MetadataProvider.GoodReads, goodreads))
+                .getCategories()).containsExactly("무협");
+        assertThat(service.buildFetchMetadata(existing, 1L, options, Map.of(MetadataProvider.GoodReads, goodreads))
+                .getCategories()).containsExactly("Fantasy");
+    }
 }

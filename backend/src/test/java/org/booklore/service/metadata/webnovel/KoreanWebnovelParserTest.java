@@ -6,6 +6,8 @@ import org.booklore.model.dto.request.FetchMetadataRequest;
 import org.booklore.model.enums.MetadataProvider;
 import org.booklore.service.appsettings.AppSettingService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
@@ -17,6 +19,60 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class KoreanWebnovelParserTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"화산파의 제자", "무협 속으로", "선협에서 살아남기", "천마가 돌아왔다",
+            "무림으로 가다", "무림맹의 제자", "무림인이 돌아왔다", "남궁세가의 막내 (1-466)",
+            "제갈세가에서 보낸 하루", "무림대마왕(武林大魔王) (1-466)"})
+    void returnsWuxiaFromConfiguredTitlePatterns(String title) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
+        var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
+        var book = Book.builder().metadata(BookMetadata.builder().title(title).build()).build();
+
+        var metadata = parser.fetchSelectedMetadata(book, null, false, true);
+        assertThat(metadata).isNotNull();
+        assertThat(metadata.getCategories()).containsExactly("무협");
+        assertThat(metadata.getTitle()).isEqualTo(title);
+        verifyNoInteractions(provider);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"세가 늘었다", "회귀한 검의 주인", "김세가", "가나다세가의 후계자"})
+    void unconfirmedTitlesFallBackWithoutAssigningWuxia(String title) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
+        var refresh = mock(WebnovelRefreshService.class);
+        when(provider.getObject()).thenReturn(refresh);
+        when(refresh.searchGenres(any())).thenReturn(Set.of());
+        var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
+        var book = Book.builder().metadata(BookMetadata.builder().title(title).build()).build();
+
+        assertThat(parser.fetchSelectedMetadata(book, null, false, true)).isNull();
+        verify(refresh).searchGenres(any());
+    }
+
+    @Test
+    void fallsBackToAMatchedPlatformWithoutFetchingDescription() throws Exception {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
+        var search = mock(WebnovelSearch.class);
+        var refresh = new WebnovelRefreshService(null, null, null, null, null, search, null);
+        when(provider.getObject()).thenReturn(refresh);
+        var naver = new WebnovelSearch.Candidates(Set.of("webnovel:naver-series:4130558"), Set.of());
+        when(search.search(WebnovelSearch.Platform.NAVER_SERIES, "화산귀환", List.of("비가"))).thenReturn(naver);
+        when(search.naverDetailGenres("webnovel:naver-series:4130558")).thenReturn(Set.of("무협"));
+        var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
+        var book = Book.builder().metadata(BookMetadata.builder().title("화산귀환").authors(List.of("비가")).build()).build();
+
+        var metadata = parser.fetchSelectedMetadata(book, null, false, true);
+
+        assertThat(metadata.getCategories()).containsExactly("무협");
+        assertThat(metadata.getDescription()).isNull();
+        verify(search).search(WebnovelSearch.Platform.NAVER_SERIES, "화산귀환", List.of("비가"));
+        verify(search).naverDetailGenres("webnovel:naver-series:4130558");
+        verifyNoMoreInteractions(search);
+    }
+
     @Test
     void returnsPlatformLinksInDescriptionWithoutCoverAndHandlesMultipleAuthors() {
         @SuppressWarnings("unchecked")

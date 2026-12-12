@@ -183,4 +183,25 @@ describe('MetadataAdvancedFetchOptionsComponent', () => {
     component.ngOnChanges({currentMetadataOptions: new SimpleChange(null, component.currentMetadataOptions, true)});
     expect(component.fieldOptions.description.p1).toBe('KoreanWebnovel');
   });
+
+  it('remembers the Korean webnovel genre priority independently of the description setting', () => {
+    const component = createComponent();
+    for (const field of component.fields()) component.enabledFields[field] = false;
+    component.enabledFields.categories = true;
+    expect(component.providerOptionsFor(null, 'categories').map(option => option.value)).toContain('KoreanWebnovel');
+    component.fieldOptions.categories.p1 = 'GoodReads';
+    component.fieldOptions.categories.p2 = 'KoreanWebnovel';
+    const emit = vi.spyOn(component.metadataOptionsSubmitted, 'emit');
+
+    component.submit();
+
+    const options = emit.mock.calls[0][0];
+    expect(options).toMatchObject({koreanWebnovelGenrePriority: 2, fieldOptions: {categories: {p1: 'GoodReads', p2: null}}});
+    expect(options.koreanWebnovelProvider).toBeUndefined();
+    const restored = createComponent();
+    restored.currentMetadataOptions = options;
+    restored.ngOnChanges({currentMetadataOptions: new SimpleChange(null, options, true)});
+    expect(restored.fieldOptions.categories.p2).toBe('KoreanWebnovel');
+    expect(restored.fieldOptions.description.p2).toBeNull();
+  });
 });

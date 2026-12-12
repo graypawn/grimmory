@@ -103,6 +103,7 @@ configurations {
 val openApiExportRuntimeOnly by configurations.creating
 
 dependencies {
+    implementation("org.apache.lucene:lucene-analysis-nori:10.3.2")
     // --- Spring Boot ---
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-web")

@@ -18,6 +18,8 @@ import {MetadataProviderFieldsService} from '../../../../../shared/metadata';
 import type {MetadataProviderId} from '../../../../../shared/metadata/metadata-providers';
 import {MetadataSourceQueryService} from '../../../sources/metadata-source-query.service';
 
+const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
+
 @Component({
   selector: 'app-metadata-advanced-fetch-options',
   templateUrl: './metadata-advanced-fetch-options.component.html',
@@ -62,7 +64,7 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
   providerOptionsFor(selected: string | null, field?: keyof FieldOptions) {
     const enabled = this.providerOptions().filter(option => field === 'tags'
       ? option.value === 'Hardcover'
-      : option.value !== 'KoreanWebnovel' || field === 'description');
+      : option.value !== 'KoreanWebnovel' || field === 'description' || field === 'categories');
     if (!selected || enabled.some(option => option.value === selected)) return enabled;
 
     const provider = this.sources.providers().find(provider => provider.id === selected);
@@ -127,15 +129,16 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
         }
       }
       this.fieldOptions = backendFieldOptions;
-      const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
-      const oldTagSlots = priorities.filter(priority => this.fieldOptions.tags[priority] === 'KoreanWebnovel');
+      const oldTagSlots = PRIORITIES.filter(priority => this.fieldOptions.tags[priority] === 'KoreanWebnovel');
       const description = this.fieldOptions.description;
       if ((this.currentMetadataOptions.koreanWebnovelProvider || oldTagSlots.length > 0)
-        && !priorities.some(priority => description[priority] === 'KoreanWebnovel')) {
-        const slot = priorities.find(priority => description[priority] === null);
+        && !PRIORITIES.some(priority => description[priority] === 'KoreanWebnovel')) {
+        const slot = PRIORITIES.find(priority => description[priority] === null);
         if (slot) description[slot] = 'KoreanWebnovel';
       }
       for (const priority of oldTagSlots) this.fieldOptions.tags[priority] = null;
+      const genrePriority = PRIORITIES[(this.currentMetadataOptions.koreanWebnovelGenrePriority ?? 0) - 1];
+      if (genrePriority) this.fieldOptions.categories[genrePriority] = 'KoreanWebnovel';
 
       if (this.currentMetadataOptions.enabledFields) {
         this.enabledFields = {...this.enabledFields, ...this.currentMetadataOptions.enabledFields};
@@ -169,14 +172,16 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
       this.justSubmitted = true;
 
       const fieldOptions = this.deepCloneFieldOptions(this.fieldOptions);
-      const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
-      const koreanWebnovelProvider = priorities.some(priority => fieldOptions.description[priority] === 'KoreanWebnovel');
-      for (const priority of priorities) {
+      const koreanWebnovelProvider = PRIORITIES.some(priority => fieldOptions.description[priority] === 'KoreanWebnovel');
+      const koreanWebnovelGenrePriority = PRIORITIES.findIndex(priority => fieldOptions.categories[priority] === 'KoreanWebnovel') + 1;
+      for (const priority of PRIORITIES) {
         if (fieldOptions.description[priority] === 'KoreanWebnovel') fieldOptions.description[priority] = null;
+        if (fieldOptions.categories[priority] === 'KoreanWebnovel') fieldOptions.categories[priority] = null;
       }
       const metadataRefreshOptions: MetadataRefreshOptions = {
         libraryId: null,
         ...(koreanWebnovelProvider ? {koreanWebnovelProvider: true} : {}),
+        ...(koreanWebnovelGenrePriority ? {koreanWebnovelGenrePriority} : {}),
         refreshCovers: this.refreshCovers,
         mergeCategories: this.mergeCategories,
         reviewBeforeApply: this.reviewBeforeApply,

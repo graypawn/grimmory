@@ -22,11 +22,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class WebnovelSearch {
+    private static final Pattern TITLE_ANNOTATIONS = Pattern.compile(
+            "(?:\\s*\\((?:1\\s*-\\s*[0-9]+|\\p{IsHan}+(?:\\s+\\p{IsHan}+)*)\\))+\\s*$");
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
@@ -51,18 +54,36 @@ public class WebnovelSearch {
         return status == 404 || status == 410;
     }
 
-    public record Candidates(Set<String> serialTags, Set<String> ebookTags) {
+    public record Candidates(Set<String> serialTags, Set<String> ebookTags, Set<String> genres) {
+        public Candidates(Set<String> serialTags, Set<String> ebookTags) {
+            this(serialTags, ebookTags, Set.of());
+        }
+
         public Optional<String> selected() {
             Set<String> preferred = serialTags.isEmpty() ? ebookTags : serialTags;
             return preferred.size() == 1 ? preferred.stream().findFirst() : Optional.empty();
         }
     }
 
+    Set<String> naverDetailGenres(String tag) throws IOException, InterruptedException {
+        if (!tag.startsWith("webnovel:naver-series:") || !WebnovelLinks.isPlatformTag(tag)) return Set.of();
+        String id = tag.substring("webnovel:naver-series:".length());
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://series.naver.com/novel/detail.series?productNo=" + id))
+                .header("User-Agent", "Mozilla/5.0")
+                .timeout(Duration.ofSeconds(20)).GET().build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) throw new IOException("Naver genre lookup returned HTTP " + response.statusCode());
+        Set<String> genres = new HashSet<>();
+        Jsoup.parse(response.body()).select("li.info_lst a[href*=genreCode]")
+                .forEach(label -> WebnovelGenres.addPlatformLabel(genres, label.text()));
+        return genres;
+    }
+
     public Candidates search(Platform platform, String title, List<String> authors) throws IOException, InterruptedException {
         if (title == null || title.isBlank() || authors == null || authors.stream().noneMatch(a -> a != null && !a.isBlank())) {
             return new Candidates(Set.of(), Set.of());
         }
-        String keyword = URLEncoder.encode(baseTitle(title), StandardCharsets.UTF_8);
+        String keyword = URLEncoder.encode(baseTitle(workTitle(title)), StandardCharsets.UTF_8);
         String url = switch (platform) {
             case NAVER_SERIES -> "https://series.naver.com/search/search.series?t=novel&q=" + keyword + "&page=1";
             case KAKAO -> "https://bff-page.kakao.com/api/gateway/api/v2/search/series?category_uid=11&is_complete=false&sort_type=ACCURACY&size=10&page=0&keyword=" + keyword;
@@ -116,6 +137,7 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        Set<String> genres = new HashSet<>();
         int examined = 0;
         for (JsonNode item : list) {
             if (examined++ == 10) break;
@@ -123,10 +145,13 @@ public class WebnovelSearch {
             if (item.path("category_uid").asInt() == 11
                     && matches(title, authors, candidateTitle, item.path("authors").asText(""))) {
                 boolean ebook = item.path("operator_property").path("is_book").asBoolean(false) || isVolumeTitle(candidateTitle);
-                addId(ebook ? ebooks : serial, "kakao", item.path("series_id"));
+                if (addId(ebook ? ebooks : serial, "kakao", item.path("series_id"))) {
+                    addLabels(genres, item.path("sub_category"));
+                    addLabels(genres, item.path("tags"));
+                }
             }
         }
-        return new Candidates(serial, ebooks);
+        return new Candidates(serial, ebooks, genres);
     }
 
     Candidates munpiaCandidates(String json, String title, List<String> authors) throws IOException {
@@ -134,16 +159,21 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        Set<String> genres = new HashSet<>();
         int examined = 0;
         for (JsonNode item : list) {
             if (examined++ == 10) break;
             String candidateTitle = item.path("title").asText("");
             if (matches(title, authors, candidateTitle, item.path("author").asText(""))) {
                 boolean ebook = item.path("ebook").asBoolean(false) || isVolumeTitle(candidateTitle);
-                addId(ebook ? ebooks : serial, "munpia", item.path("novelId"));
+                if (addId(ebook ? ebooks : serial, "munpia", item.path("novelId"))) {
+                    addLabels(genres, item.path("mainGenre"));
+                    addLabels(genres, item.path("subGenre"));
+                    addLabels(genres, item.path("tag"));
+                }
             }
         }
-        return new Candidates(serial, ebooks);
+        return new Candidates(serial, ebooks, genres);
     }
 
     Candidates novelpiaCandidates(String json, String title, List<String> authors) throws IOException {
@@ -153,15 +183,18 @@ public class WebnovelSearch {
         requireArray(list);
         Set<String> serial = new HashSet<>();
         Set<String> ebooks = new HashSet<>();
+        Set<String> genres = new HashSet<>();
         int examined = 0;
         for (JsonNode item : list) {
             if (examined++ == 25) break;
             String candidateTitle = item.path("novel_name").asText("");
             if (matches(title, authors, candidateTitle, item.path("writer_nick").asText(""))) {
-                addId(isVolumeTitle(candidateTitle) ? ebooks : serial, "novelpia", item.path("novel_no"));
+                if (addId(isVolumeTitle(candidateTitle) ? ebooks : serial, "novelpia", item.path("novel_no"))) {
+                    addLabels(genres, item.path("novel_genre_arr"));
+                }
             }
         }
-        return new Candidates(serial, ebooks);
+        return new Candidates(serial, ebooks, genres);
     }
 
     Set<String> parseNaver(String html, String title, List<String> authors) throws IOException {
@@ -184,13 +217,25 @@ public class WebnovelSearch {
         if (!list.isArray()) throw new IOException("Unexpected platform search response");
     }
 
-    private void addId(Set<String> matches, String platform, JsonNode id) {
+    private boolean addId(Set<String> matches, String platform, JsonNode id) {
         String value = id.asText("");
-        if (value.matches("[0-9]+")) matches.add("webnovel:" + platform + ":" + value);
+        if (!value.matches("[0-9]+")) return false;
+        matches.add("webnovel:" + platform + ":" + value);
+        return true;
+    }
+
+    private void addLabels(Set<String> genres, JsonNode labels) {
+        if (labels.isArray()) {
+            for (JsonNode label : labels) {
+                WebnovelGenres.addPlatformLabel(genres, label.asText(null));
+            }
+        } else {
+            WebnovelGenres.addPlatformLabel(genres, labels.asText(null));
+        }
     }
 
     private boolean matches(String title, List<String> authors, String candidateTitle, String candidateAuthors) {
-        if (!normalize(baseTitle(title)).equals(normalize(baseTitle(candidateTitle)))) return false;
+        if (!normalize(baseTitle(workTitle(title))).equals(normalize(baseTitle(workTitle(candidateTitle))))) return false;
         Set<String> expectedAuthors = authors.stream().filter(a -> a != null && !a.isBlank())
                 .map(this::normalize).collect(Collectors.toSet());
         for (String author : candidateAuthors.split("[,·/]")) {
@@ -216,6 +261,12 @@ public class WebnovelSearch {
 
     private String baseTitle(String title) {
         return title.trim().replaceFirst("(?i)\\s*\\[(단행본|d)\\]\\s*$", "").trim();
+    }
+
+    static String workTitle(String title) {
+        if (title == null) return null;
+        String workTitle = TITLE_ANNOTATIONS.matcher(title).replaceFirst("").strip();
+        return workTitle.isEmpty() ? title : workTitle;
     }
 
     private String normalize(String value) {

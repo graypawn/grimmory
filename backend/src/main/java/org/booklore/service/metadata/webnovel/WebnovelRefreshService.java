@@ -75,6 +75,45 @@ public class WebnovelRefreshService {
     public record SearchResult(Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found,
                                Set<String> unavailable, List<String> failedPlatforms) {}
 
+    Set<String> searchGenres(BookMetadata metadata) {
+        Set<String> genres = new HashSet<>();
+        for (WebnovelSearch.Platform platform : WebnovelSearch.Platform.values()) {
+            try {
+                var candidates = search.search(platform, metadata.getTitle(), metadata.getAuthors());
+                genres.addAll(genresFromMatches(Map.of(platform, candidates)));
+                if (WebnovelGenres.isComplete(genres)) break;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Webnovel genre lookup interrupted", e);
+            } catch (IOException | RuntimeException e) {
+                log.warn("Webnovel genre lookup failed on {}", platform, e);
+            }
+        }
+        return genres;
+    }
+
+    Set<String> genresFromMatches(Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found) {
+        Set<String> genres = new HashSet<>();
+        found.values().forEach(candidates -> genres.addAll(candidates.genres()));
+        var naver = found.get(WebnovelSearch.Platform.NAVER_SERIES);
+        if (naver != null && !WebnovelGenres.isComplete(genres)) {
+            Set<String> matches = new HashSet<>(naver.serialTags());
+            matches.addAll(naver.ebookTags());
+            for (String tag : matches) {
+                try {
+                    genres.addAll(search.naverDetailGenres(tag));
+                    if (WebnovelGenres.isComplete(genres)) break;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Webnovel genre lookup interrupted", e);
+                } catch (IOException | RuntimeException e) {
+                    log.warn("Unable to read genre for {}", tag, e);
+                }
+            }
+        }
+        return genres;
+    }
+
     public SearchResult searchPlatforms(BookMetadata snapshot) {
         Long bookId = snapshot.getBookId();
         Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found = new EnumMap<>(WebnovelSearch.Platform.class);

@@ -8,6 +8,7 @@ export interface MetadataRefreshOptions {
   mergeCategories: boolean;
   reviewBeforeApply: boolean;
   koreanWebnovelProvider?: boolean;
+  koreanWebnovelGenrePriority?: number;
   /**
    * Controls how fetched metadata replaces existing metadata.
    * REPLACE_ALL: Replace all fields with fetched values (even if existing values are present)
