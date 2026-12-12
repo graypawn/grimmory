@@ -58,9 +58,9 @@ public class KoreanWebnovelParser implements BookParser {
                 log.warn("Korean webnovel search failed on platforms {}", result.failedPlatforms());
             }
             description = service.mergeDescription(query, result);
-            if (needsPlatformGenres) categories.addAll(service.genresFromMatches(result.found()));
+            if (needsPlatformGenres) categories.addAll(service.genresFromMatches(result.found(), categories));
         } else if (needsPlatformGenres) {
-            categories.addAll(refreshService.getObject().searchGenres(query));
+            categories.addAll(refreshService.getObject().searchGenres(query, categories));
         }
         if (description == null && categories.isEmpty()) return null;
         return BookMetadata.builder()

@@ -75,12 +75,12 @@ public class WebnovelRefreshService {
     public record SearchResult(Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found,
                                Set<String> unavailable, List<String> failedPlatforms) {}
 
-    Set<String> searchGenres(BookMetadata metadata) {
-        Set<String> genres = new HashSet<>();
+    Set<String> searchGenres(BookMetadata metadata, Set<String> titleGenres) {
+        Set<String> genres = new HashSet<>(titleGenres);
         for (WebnovelSearch.Platform platform : WebnovelSearch.Platform.values()) {
             try {
                 var candidates = search.search(platform, metadata.getTitle(), metadata.getAuthors());
-                genres.addAll(genresFromMatches(Map.of(platform, candidates)));
+                genres = genresFromMatches(Map.of(platform, candidates), genres);
                 if (WebnovelGenres.isComplete(genres)) break;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -92,8 +92,8 @@ public class WebnovelRefreshService {
         return genres;
     }
 
-    Set<String> genresFromMatches(Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found) {
-        Set<String> genres = new HashSet<>();
+    Set<String> genresFromMatches(Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found, Set<String> confirmedGenres) {
+        Set<String> genres = new HashSet<>(confirmedGenres);
         found.values().forEach(candidates -> genres.addAll(candidates.genres()));
         var naver = found.get(WebnovelSearch.Platform.NAVER_SERIES);
         if (naver != null && !WebnovelGenres.isComplete(genres)) {

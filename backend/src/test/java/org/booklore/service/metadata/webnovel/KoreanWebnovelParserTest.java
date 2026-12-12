@@ -26,6 +26,8 @@ class KoreanWebnovelParserTest {
     void returnsWuxiaFromConfiguredTitlePatterns(String title) {
         @SuppressWarnings("unchecked")
         ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
+        var refresh = mock(WebnovelRefreshService.class);
+        when(provider.getObject()).thenReturn(refresh);
         var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
         var book = Book.builder().metadata(BookMetadata.builder().title(title).build()).build();
 
@@ -33,6 +35,20 @@ class KoreanWebnovelParserTest {
         assertThat(metadata).isNotNull();
         assertThat(metadata.getCategories()).containsExactly("무협");
         assertThat(metadata.getTitle()).isEqualTo(title);
+        verify(refresh).searchGenres(any(), eq(Set.of("무협")));
+    }
+
+    @Test
+    void avoidsPlatformLookupWhenAllSupportedGenresAreConfirmedByTheTitle() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
+        var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
+        var book = Book.builder().metadata(BookMetadata.builder().title("조선 아카데미 주식 천마의 방송")
+                .authors(List.of("작가")).build()).build();
+
+        var metadata = parser.fetchSelectedMetadata(book, null, false, true);
+
+        assertThat(metadata.getCategories()).containsExactlyInAnyOrder("무협", "대체역사", "경제/투자", "아카데미", "인터넷방송");
         verifyNoInteractions(provider);
     }
 
@@ -43,32 +59,33 @@ class KoreanWebnovelParserTest {
         ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
         var refresh = mock(WebnovelRefreshService.class);
         when(provider.getObject()).thenReturn(refresh);
-        when(refresh.searchGenres(any())).thenReturn(Set.of());
         var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
         var book = Book.builder().metadata(BookMetadata.builder().title(title).build()).build();
 
         assertThat(parser.fetchSelectedMetadata(book, null, false, true)).isNull();
-        verify(refresh).searchGenres(any());
+        verify(refresh).searchGenres(any(), eq(Set.of()));
     }
 
     @Test
-    void fallsBackToAMatchedPlatformWithoutFetchingDescription() throws Exception {
+    void findsOnlyTheMissingGenreOnAPlatformWithoutFetchingDescription() throws Exception {
         @SuppressWarnings("unchecked")
         ObjectProvider<WebnovelRefreshService> provider = mock(ObjectProvider.class);
         var search = mock(WebnovelSearch.class);
         var refresh = new WebnovelRefreshService(null, null, null, null, null, search, null);
         when(provider.getObject()).thenReturn(refresh);
         var naver = new WebnovelSearch.Candidates(Set.of("webnovel:naver-series:4130558"), Set.of());
-        when(search.search(WebnovelSearch.Platform.NAVER_SERIES, "화산귀환", List.of("비가"))).thenReturn(naver);
+        String title = "조선의 주식 아카데미 방송";
+        when(search.search(WebnovelSearch.Platform.NAVER_SERIES, title, List.of("작가"))).thenReturn(naver);
         when(search.naverDetailGenres("webnovel:naver-series:4130558")).thenReturn(Set.of("무협"));
         var parser = new KoreanWebnovelParser(provider, mock(AppSettingService.class));
-        var book = Book.builder().metadata(BookMetadata.builder().title("화산귀환").authors(List.of("비가")).build()).build();
+        var book = Book.builder().metadata(BookMetadata.builder().title(title)
+                .authors(List.of("작가")).build()).build();
 
         var metadata = parser.fetchSelectedMetadata(book, null, false, true);
 
-        assertThat(metadata.getCategories()).containsExactly("무협");
+        assertThat(metadata.getCategories()).containsExactlyInAnyOrder("무협", "대체역사", "경제/투자", "아카데미", "인터넷방송");
         assertThat(metadata.getDescription()).isNull();
-        verify(search).search(WebnovelSearch.Platform.NAVER_SERIES, "화산귀환", List.of("비가"));
+        verify(search).search(WebnovelSearch.Platform.NAVER_SERIES, title, List.of("작가"));
         verify(search).naverDetailGenres("webnovel:naver-series:4130558");
         verifyNoMoreInteractions(search);
     }

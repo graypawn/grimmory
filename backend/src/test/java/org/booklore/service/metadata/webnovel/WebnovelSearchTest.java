@@ -2,6 +2,7 @@ package org.booklore.service.metadata.webnovel;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,6 +49,36 @@ class WebnovelSearchTest {
                    "main_genre":1,"novel_genre_arr":["판타지","무협"]}]}
                 """;
         assertThat(search.novelpiaCandidates(json, "작품", List.of("작가")).genres()).containsExactly("무협");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"대체역사", "아카데미"})
+    void readsCanonicalGenresFromAPlatformGenreOrExactTag(String genre) throws Exception {
+        String json = """
+                {"result":{"searchNovelTabDtos":[
+                  {"title":"첫 작품","author":"작가","novelId":1,"mainGenre":"%s"},
+                  {"title":"둘째 작품","author":"작가","novelId":2,"tag":["#%s"]},
+                  {"title":"셋째 작품","author":"작가","novelId":3,"tag":["%s풍"]}]}}
+                """.formatted(genre, genre, genre);
+        assertThat(search.munpiaCandidates(json, "첫 작품", List.of("작가")).genres()).containsExactly(genre);
+        assertThat(search.munpiaCandidates(json, "둘째 작품", List.of("작가")).genres()).containsExactly(genre);
+        assertThat(search.munpiaCandidates(json, "셋째 작품", List.of("작가")).genres()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"주식,경제/투자", "금융,경제/투자", "경제,경제/투자", "투자가,경제/투자", "투자,경제/투자",
+            "버튜버,인터넷방송", "인터넷방송,인터넷방송", "스트리머,인터넷방송", "BJ,인터넷방송",
+            "bj,인터넷방송", "방송,인터넷방송"})
+    void mapsPlatformGenreAndTagAliasesToTheirCanonicalGenres(String label, String genre) throws Exception {
+        String json = """
+                {"result":{"searchNovelTabDtos":[
+                  {"title":"첫 작품","author":"작가","novelId":1,"mainGenre":"%s"},
+                  {"title":"둘째 작품","author":"작가","novelId":2,"tag":["#%s"]},
+                  {"title":"셋째 작품","author":"작가","novelId":3,"tag":["%s풍"]}]}}
+                """.formatted(label, label, label);
+        assertThat(search.munpiaCandidates(json, "첫 작품", List.of("작가")).genres()).containsExactly(genre);
+        assertThat(search.munpiaCandidates(json, "둘째 작품", List.of("작가")).genres()).containsExactly(genre);
+        assertThat(search.munpiaCandidates(json, "셋째 작품", List.of("작가")).genres()).isEmpty();
     }
 
     @Test
