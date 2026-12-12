@@ -1,4 +1,3 @@
-import {parseWebnovelPlatformTag} from '../../../../book/model/webnovel-platform';
 import {AfterViewChecked, Component, computed, DestroyRef, ElementRef, inject, Input, OnInit, signal, ViewChild} from '@angular/core';
 import {Button} from '@openng/optimus-ui/button';
 import {DecimalPipe} from '@angular/common';
@@ -64,7 +63,6 @@ interface ProviderBadge {
   imports: [Button, Rating, FormsModule, SplitButton, Tooltip, DecimalPipe, ProgressBar, Menu, DatePicker, ProgressSpinner, TieredMenu, TagComponent, MetadataTabsComponent, TranslocoDirective, TranslocoPipe, Dialog, Checkbox, CoverComponent]
 })
 export class MetadataViewerComponent implements OnInit, AfterViewChecked {
-  readonly parseWebnovelPlatformTag = parseWebnovelPlatformTag;
   private readonly bookService = inject(BookService);
   private readonly t = inject(TranslocoService);
   private readonly libraryService = inject(LibraryService);
