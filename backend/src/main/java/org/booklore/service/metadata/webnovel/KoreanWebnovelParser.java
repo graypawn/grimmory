@@ -44,11 +44,13 @@ public class KoreanWebnovelParser implements BookParser {
         if (!result.failedPlatforms().isEmpty()) {
             log.warn("Korean webnovel search failed on platforms {}", result.failedPlatforms());
         }
+        String description = service.mergeDescription(query, result);
+        if (description == null) return List.of();
         return List.of(BookMetadata.builder()
                 .provider(MetadataProvider.KoreanWebnovel)
                 .title(query.getTitle())
                 .authors(query.getAuthors())
-                .tags(service.mergeSearchResult(existing.getTags(), result))
+                .description(description)
                 .build());
     }
 

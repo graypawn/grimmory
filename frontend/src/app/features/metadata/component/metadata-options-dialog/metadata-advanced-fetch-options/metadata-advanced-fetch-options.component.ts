@@ -56,13 +56,13 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
   })));
   readonly providerOptionsWithClear = computed(() => [
     {value: 'Clear All', label: 'Clear All'},
-    ...this.providerOptions().filter(option => option.value !== 'KoreanWebnovel' && option.value !== 'ReaderFriend'),
+    ...this.providerOptions().filter(option => option.value !== 'KoreanWebnovel'),
   ]);
 
-  providerOptionsFor(selected: string | null, tags = false, field?: string) {
-    const enabled = this.providerOptions().filter(option => tags
-      ? option.value === 'KoreanWebnovel' || option.value === 'Hardcover'
-      : option.value !== 'KoreanWebnovel' && (option.value !== 'ReaderFriend' || field === 'categories'));
+  providerOptionsFor(selected: string | null, field?: keyof FieldOptions) {
+    const enabled = this.providerOptions().filter(option => field === 'tags'
+      ? option.value === 'Hardcover'
+      : option.value !== 'KoreanWebnovel' || field === 'description');
     if (!selected || enabled.some(option => option.value === selected)) return enabled;
 
     const provider = this.sources.providers().find(provider => provider.id === selected);
@@ -127,12 +127,15 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
         }
       }
       this.fieldOptions = backendFieldOptions;
-      if (this.currentMetadataOptions.koreanWebnovelProvider) {
-        const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
-        const tags = this.fieldOptions.tags;
-        const slot = priorities.find(priority => tags[priority] === null);
-        if (slot) tags[slot] = 'KoreanWebnovel';
+      const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
+      const oldTagSlots = priorities.filter(priority => this.fieldOptions.tags[priority] === 'KoreanWebnovel');
+      const description = this.fieldOptions.description;
+      if ((this.currentMetadataOptions.koreanWebnovelProvider || oldTagSlots.length > 0)
+        && !priorities.some(priority => description[priority] === 'KoreanWebnovel')) {
+        const slot = priorities.find(priority => description[priority] === null);
+        if (slot) description[slot] = 'KoreanWebnovel';
       }
+      for (const priority of oldTagSlots) this.fieldOptions.tags[priority] = null;
 
       if (this.currentMetadataOptions.enabledFields) {
         this.enabledFields = {...this.enabledFields, ...this.currentMetadataOptions.enabledFields};
@@ -167,9 +170,9 @@ export class MetadataAdvancedFetchOptionsComponent implements OnChanges {
 
       const fieldOptions = this.deepCloneFieldOptions(this.fieldOptions);
       const priorities = ['p1', 'p2', 'p3', 'p4'] as const;
-      const koreanWebnovelProvider = priorities.some(priority => fieldOptions.tags[priority] === 'KoreanWebnovel');
+      const koreanWebnovelProvider = priorities.some(priority => fieldOptions.description[priority] === 'KoreanWebnovel');
       for (const priority of priorities) {
-        if (fieldOptions.tags[priority] === 'KoreanWebnovel') fieldOptions.tags[priority] = null;
+        if (fieldOptions.description[priority] === 'KoreanWebnovel') fieldOptions.description[priority] = null;
       }
       const metadataRefreshOptions: MetadataRefreshOptions = {
         libraryId: null,

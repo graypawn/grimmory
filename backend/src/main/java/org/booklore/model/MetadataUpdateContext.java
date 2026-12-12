@@ -18,6 +18,5 @@ public class MetadataUpdateContext {
     private boolean mergeCategories;
     private boolean mergeMoods;
     private boolean mergeTags;
-    private boolean replacePlatformTags;
     private MetadataReplaceMode replaceMode;
 }

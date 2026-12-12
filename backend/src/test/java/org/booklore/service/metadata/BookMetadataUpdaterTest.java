@@ -17,6 +17,7 @@ import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
+import org.booklore.service.metadata.webnovel.WebnovelLinks;
 import org.booklore.service.metadata.writer.MetadataWriterFactory;
 import org.booklore.util.FileService;
 import org.booklore.util.MetadataChangeDetector;
@@ -92,6 +93,27 @@ class BookMetadataUpdaterTest {
                 .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(newMeta).build())
                 .replaceMode(mode)
                 .build();
+    }
+
+    @Test
+    void refreshReplacesManagedLinksAndRetiresLegacyTagsWithoutChangingTheSynopsis() {
+        String synopsis = "<p>기존 줄거리</p>";
+        String oldTag = "webnovel:munpia:9";
+        String newTag = "webnovel:munpia:10";
+        metadataEntity.setDescription(WebnovelLinks.withLinks(synopsis, Set.of(oldTag)));
+        metadataEntity.getTags().add(TagEntity.builder().name(oldTag).build());
+        metadataEntity.getTags().add(TagEntity.builder().name("대체역사").build());
+        when(appSettingService.getAppSettings()).thenReturn(AppSettings.builder()
+                .metadataPersistenceSettings(MetadataPersistenceSettings.builder()
+                        .saveToOriginalFile(MetadataPersistenceSettings.SaveToOriginalFile.builder().build()).build()).build());
+
+        var update = BookMetadata.builder().description(WebnovelLinks.withLinks("다른 줄거리", Set.of(newTag))).build();
+        var context = buildContext(update, MetadataReplaceMode.REPLACE_MISSING);
+        updater.setBookMetadata(context);
+        updater.setBookMetadata(context);
+
+        assertThat(metadataEntity.getDescription()).isEqualTo(WebnovelLinks.withLinks(synopsis, Set.of(newTag)));
+        assertThat(metadataEntity.getTags()).extracting(TagEntity::getName).containsExactly("대체역사");
     }
 
     private void mockSettingsAndChangeDetector(MockedStatic<MetadataChangeDetector> mcd, boolean hasDiff, boolean hasValueChanges) {
@@ -1893,19 +1915,18 @@ class BookMetadataUpdaterTest {
     }
 
     @Test
-    void platformTagsReplaceOldIdEvenWhenOtherFieldsOnlyFillMissing() {
+    void verifiedUnavailableLastLinkIsRemovedWhileKeepingTheSynopsis() {
         TagEntity previous = TagEntity.builder().id(1L).name("webnovel:munpia:2").build();
-        TagEntity replacement = TagEntity.builder().id(2L).name("webnovel:munpia:1").build();
+        String synopsis = "<p>줄거리</p>";
+        metadataEntity.setDescription(WebnovelLinks.withLinks(synopsis, Set.of(previous.getName())));
         metadataEntity.getTags().add(previous);
-        when(tagRepository.findByName("webnovel:munpia:1")).thenReturn(Optional.of(replacement));
-        BookMetadata incoming = BookMetadata.builder().tags(Set.of("webnovel:munpia:1")).build();
+        BookMetadata incoming = BookMetadata.builder().description(WebnovelLinks.withLinks(synopsis, Set.of())).build();
         MetadataUpdateContext context = buildContext(incoming, MetadataReplaceMode.REPLACE_MISSING);
-        context.setMergeTags(true);
-        context.setReplacePlatformTags(true);
         try (MockedStatic<MetadataChangeDetector> mcd = mockStatic(MetadataChangeDetector.class)) {
             mockSettingsAndChangeDetector(mcd, true, true);
             updater.setBookMetadata(context);
-            assertThat(metadataEntity.getTags()).containsExactly(replacement);
+            assertThat(metadataEntity.getDescription()).isEqualTo(synopsis);
+            assertThat(metadataEntity.getTags()).isEmpty();
         }
     }
 }

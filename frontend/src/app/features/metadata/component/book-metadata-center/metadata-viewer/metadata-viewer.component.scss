@@ -733,6 +733,29 @@
   overflow-wrap: break-word;
 }
 
+.webnovel-links {
+  overflow-x: auto;
+  white-space: nowrap;
+  margin-bottom: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+:host ::ng-deep .webnovel-links {
+  strong {
+    margin-inline-end: 0.45rem;
+  }
+
+  a {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+  }
+}
+
 .loading-state {
   display: flex;
   flex-direction: column;

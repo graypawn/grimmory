@@ -29,6 +29,7 @@ import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.parser.BookParser;
 import org.booklore.service.metadata.webnovel.WebnovelRefreshService;
+import org.booklore.service.metadata.webnovel.WebnovelLinks;
 import org.springframework.beans.factory.ObjectProvider;
 import org.booklore.task.TaskCancellationManager;
 import org.springframework.stereotype.Service;
@@ -167,9 +168,6 @@ public class MetadataRefreshService {
                             MetadataReplaceMode replaceMode = refreshOptions.getReplaceMode() != null 
                                     ? refreshOptions.getReplaceMode() 
                                     : MetadataReplaceMode.REPLACE_MISSING;
-                            boolean webnovelTags = metadataMap.containsKey(KoreanWebnovel)
-                                    && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isTags())
-                                    && isWebnovelSelected(refreshOptions);
                             boolean hasOtherCover = metadataMap.entrySet().stream()
                                     .filter(entry -> entry.getKey() != KoreanWebnovel)
                                     .map(Map.Entry::getValue)
@@ -177,7 +175,7 @@ public class MetadataRefreshService {
                             boolean refreshCover = refreshOptions.isRefreshCovers()
                                     && (!metadataMap.containsKey(KoreanWebnovel) || hasOtherCover);
                             updateBookMetadata(book, fetched, refreshCover, refreshOptions.isMergeCategories(),
-                                    replaceMode, webnovelTags);
+                                    replaceMode);
                         }
 
                         sendBatchProgressNotification(jobId, finalCompletedCount + 1, totalBooks, "Processed: " + book.getMetadata().getTitle(), MetadataFetchTaskStatus.IN_PROGRESS, bookReviewMode);
@@ -370,11 +368,6 @@ public class MetadataRefreshService {
     }
 
     public void updateBookMetadata(BookEntity bookEntity, BookMetadata metadata, boolean replaceCover, boolean mergeCategories, MetadataReplaceMode replaceMode) {
-        updateBookMetadata(bookEntity, metadata, replaceCover, mergeCategories, replaceMode, false);
-    }
-
-    private void updateBookMetadata(BookEntity bookEntity, BookMetadata metadata, boolean replaceCover, boolean mergeCategories,
-                                    MetadataReplaceMode replaceMode, boolean replacePlatformTags) {
         MetadataUpdateContext context = MetadataUpdateContext.builder()
                 .bookEntity(bookEntity)
                 .metadataUpdateWrapper(MetadataUpdateWrapper.builder()
@@ -385,7 +378,6 @@ public class MetadataRefreshService {
                 .replaceMode(replaceMode)
                 .mergeMoods(true)
                 .mergeTags(true)
-                .replacePlatformTags(replacePlatformTags)
                 .build();
 
         updateBookMetadata(context);
@@ -409,8 +401,9 @@ public class MetadataRefreshService {
     public List<MetadataProvider> prepareProviders(MetadataRefreshOptions refreshOptions) {
         Set<MetadataProvider> allProviders = EnumSet.noneOf(MetadataProvider.class);
         allProviders.addAll(getAllProvidersUsingIndividualFields(refreshOptions));
+        allProviders.remove(KoreanWebnovel);
         if (isWebnovelSelected(refreshOptions)
-                && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isTags())
+                && (refreshOptions.getEnabledFields() == null || refreshOptions.getEnabledFields().isDescription())
                 && isProviderEnabled(KoreanWebnovel)) {
             allProviders.add(KoreanWebnovel);
         }
@@ -472,7 +465,8 @@ public class MetadataRefreshService {
     private boolean isWebnovelSelected(MetadataRefreshOptions options) {
         return options.isKoreanWebnovelProvider()
                 || (options.getFieldOptions() != null
-                && isProviderSelected(options.getFieldOptions().getTags(), KoreanWebnovel));
+                && (isProviderSelected(options.getFieldOptions().getDescription(), KoreanWebnovel)
+                || isProviderSelected(options.getFieldOptions().getTags(), KoreanWebnovel)));
     }
 
     private boolean isProviderSelected(MetadataRefreshOptions.FieldProvider field, MetadataProvider provider) {
@@ -562,7 +556,8 @@ public class MetadataRefreshService {
         }
         
         if (enabledFields.isDescription()) {
-            metadata.setDescription(resolveFieldAsString(metadataMap, fieldOptions.getDescription(), BookMetadata::getDescription));
+            metadata.setDescription(resolveFieldAsString(metadataMap, fieldOptions.getDescription(),
+                    source -> source.getProvider() == KoreanWebnovel ? null : source.getDescription()));
         } else if (isReplaceAll && existingMetadata != null) {
             metadata.setDescription(existingMetadata.getDescription());
         }
@@ -846,13 +841,7 @@ public class MetadataRefreshService {
         }
 
         if (enabledFields.isTags()) {
-            if (metadataMap.containsKey(KoreanWebnovel) && isWebnovelSelected(refreshOptions)) {
-                Set<String> tags = new HashSet<>(Optional.ofNullable(metadataMap.get(KoreanWebnovel).getTags()).orElse(Set.of()));
-                if (metadataMap.containsKey(Hardcover) && metadataMap.get(Hardcover).getTags() != null) {
-                    tags.addAll(metadataMap.get(Hardcover).getTags());
-                }
-                metadata.setTags(tags);
-            } else if (metadataMap.containsKey(Hardcover)) {
+            if (metadataMap.containsKey(Hardcover)) {
                 metadata.setTags(metadataMap.get(Hardcover).getTags());
             }
         } else if (isReplaceAll && existingMetadata != null) {
@@ -949,6 +938,18 @@ public class MetadataRefreshService {
             if (metadata.getCategories() == null) metadata.setCategories(existingMetadata.getCategories());
             if (metadata.getMoods() == null) metadata.setMoods(existingMetadata.getMoods());
             if (metadata.getTags() == null) metadata.setTags(existingMetadata.getTags());
+        }
+
+        if (enabledFields.isDescription()) {
+            BookMetadata webnovel = isWebnovelSelected(refreshOptions) ? metadataMap.get(KoreanWebnovel) : null;
+            String platformDescription = webnovel == null ? null : webnovel.getDescription();
+            String existingDescription = existingMetadata == null ? null : existingMetadata.getDescription();
+            if (WebnovelLinks.hasBlock(platformDescription)) {
+                String synopsis = metadata.getDescription() == null ? existingDescription : metadata.getDescription();
+                metadata.setDescription(WebnovelLinks.withLinks(synopsis, WebnovelLinks.fromDescription(platformDescription)));
+            } else if (metadata.getDescription() != null && WebnovelLinks.hasBlock(existingDescription)) {
+                metadata.setDescription(WebnovelLinks.withLinks(metadata.getDescription(), WebnovelLinks.collect(existingMetadata)));
+            }
         }
 
         return metadata;

@@ -18,6 +18,7 @@ import org.booklore.repository.MetadataFetchJobRepository;
 import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.metadata.parser.BookParser;
+import org.booklore.service.metadata.webnovel.WebnovelLinks;
 import org.booklore.task.TaskCancellationManager;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -1200,33 +1201,34 @@ class MetadataRefreshServiceTest {
     }
 
     @Test
-    void koreanWebnovelProviderMergesPlatformAndExistingTags() {
+    void koreanWebnovelProviderAddsLinksToTheExistingSynopsis() {
         var options = MetadataRefreshOptions.builder()
                 .fieldOptions(MetadataRefreshOptions.FieldOptions.builder()
                         .tags(MetadataRefreshOptions.FieldProvider.builder().p1(MetadataProvider.KoreanWebnovel).build())
                         .build())
                 .build();
         var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
-                .tags(Set.of("판타지", "webnovel:munpia:104753")).build();
-        var result = service.buildFetchMetadata(BookMetadata.builder().tags(Set.of("판타지")).build(), 1L,
+                .description(WebnovelLinks.withLinks("", Set.of("webnovel:munpia:104753"))).build();
+        var result = service.buildFetchMetadata(BookMetadata.builder().description("<p>기존 줄거리</p>").tags(Set.of("판타지")).build(), 1L,
                 options, Map.of(MetadataProvider.KoreanWebnovel, provider));
-        assertThat(result.getTags()).containsExactlyInAnyOrder("판타지", "webnovel:munpia:104753");
+        assertThat(result.getDescription()).contains("https://novel.munpia.com/104753").endsWith("<p>기존 줄거리</p>");
+        assertThat(result.getTags()).containsExactly("판타지");
     }
 
     @Test
-    void koreanWebnovelProviderDoesNotUpdateDisabledTags() {
+    void koreanWebnovelProviderDoesNotUpdateDisabledDescription() {
         var enabled = new MetadataRefreshOptions.EnabledFields();
-        enabled.setTags(false);
+        enabled.setDescription(false);
         var options = MetadataRefreshOptions.builder().enabledFields(enabled)
                 .fieldOptions(MetadataRefreshOptions.FieldOptions.builder()
                         .tags(MetadataRefreshOptions.FieldProvider.builder().p1(MetadataProvider.KoreanWebnovel).build())
                         .build())
                 .replaceMode(MetadataReplaceMode.REPLACE_ALL).build();
-        var existing = BookMetadata.builder().tags(Set.of("원래 태그")).build();
+        var existing = BookMetadata.builder().description("원래 줄거리").build();
         var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
-                .tags(Set.of("webnovel:munpia:104753")).build();
+                .description("<div class=\"booklore-webnovel-links\">내용</div>").build();
         var result = service.buildFetchMetadata(existing, 1L, options, Map.of(MetadataProvider.KoreanWebnovel, provider));
-        assertThat(result.getTags()).containsExactly("원래 태그");
+        assertThat(result.getDescription()).isEqualTo("원래 줄거리");
     }
 
     @Test
@@ -1237,9 +1239,9 @@ class MetadataRefreshServiceTest {
         var options = MetadataRefreshOptions.builder().koreanWebnovelProvider(true).build();
         assertThat(service.prepareProviders(options)).contains(MetadataProvider.KoreanWebnovel);
         var provider = BookMetadata.builder().provider(MetadataProvider.KoreanWebnovel)
-                .tags(Set.of("webnovel:munpia:104753")).build();
+                .description(WebnovelLinks.withLinks("", Set.of("webnovel:munpia:104753"))).build();
         assertThat(service.buildFetchMetadata(BookMetadata.builder().build(), 1L, options,
-                Map.of(MetadataProvider.KoreanWebnovel, provider)).getTags())
-                .containsExactly("webnovel:munpia:104753");
+                Map.of(MetadataProvider.KoreanWebnovel, provider)).getDescription())
+                .contains("https://novel.munpia.com/104753");
     }
 }

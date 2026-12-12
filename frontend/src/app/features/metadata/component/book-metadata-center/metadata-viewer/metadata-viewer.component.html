@@ -599,8 +599,12 @@
         <span>{{ t('synopsisTitle') }}</span>
       </div>
       <div class="description-body">
+        @let description = splitDescription(book.metadata!.description);
+        @if (description.links) {
+          <div class="webnovel-links" [innerHTML]="sanitizeDescription(description.links)"></div>
+        }
         <div #descriptionContent [class.description-content-collapsed]="!isExpanded" class="description-content">
-          <div class="description-html" [innerHTML]="sanitizeDescription(book.metadata!.description)"></div>
+          <div class="description-html" [innerHTML]="sanitizeDescription(description.synopsis)"></div>
         </div>
         @if (isExpanded || isOverflowing) {
           <button type="button" class="expand-toggle" (click)="toggleExpand()">

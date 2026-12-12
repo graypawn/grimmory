@@ -73,7 +73,7 @@
           </td>
           <td class="metadata-table-cell-sm field-label" style="max-width: 127px; width: 127px;">{{ formatLabel(field) }}</td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p1, false, field)" [(ngModel)]="fieldOptions[field].p1"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p1, field)" [(ngModel)]="fieldOptions[field].p1"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -81,7 +81,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p2, false, field)" [(ngModel)]="fieldOptions[field].p2"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p2, field)" [(ngModel)]="fieldOptions[field].p2"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -89,7 +89,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p3, false, field)" [(ngModel)]="fieldOptions[field].p3"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p3, field)" [(ngModel)]="fieldOptions[field].p3"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -97,7 +97,7 @@
                       class="select-full-width" size="small" />
           </td>
           <td class="metadata-table-cell-sm">
-            <p-select [options]="providerOptionsFor(fieldOptions[field].p4, false, field)" [(ngModel)]="fieldOptions[field].p4"
+            <p-select [options]="providerOptionsFor(fieldOptions[field].p4, field)" [(ngModel)]="fieldOptions[field].p4"
                       optionDisabled="disabled"
                       optionLabel="label" optionValue="value"
                       [disabled]="!enabledFields[field]"
@@ -109,10 +109,10 @@
       <tr [class.row-disabled]="!enabledFields.tags">
         <td class="metadata-table-cell-sm"><p-checkbox [(ngModel)]="enabledFields.tags" [binary]="true" /></td>
         <td class="metadata-table-cell-sm field-label">{{ formatLabel('tags') }}</td>
-        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p1, true)" [(ngModel)]="fieldOptions.tags.p1" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
-        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p2, true)" [(ngModel)]="fieldOptions.tags.p2" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
-        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p3, true)" [(ngModel)]="fieldOptions.tags.p3" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
-        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p4, true)" [(ngModel)]="fieldOptions.tags.p4" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
+        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p1, 'tags')" [(ngModel)]="fieldOptions.tags.p1" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
+        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p2, 'tags')" [(ngModel)]="fieldOptions.tags.p2" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
+        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p3, 'tags')" [(ngModel)]="fieldOptions.tags.p3" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
+        <td class="metadata-table-cell-sm"><p-select [options]="providerOptionsFor(fieldOptions.tags.p4, 'tags')" [(ngModel)]="fieldOptions.tags.p4" [showClear]="true" optionDisabled="disabled" optionLabel="label" optionValue="value" [disabled]="!enabledFields.tags" [placeholder]="t('unset')" appendTo="body" class="select-full-width" size="small" /></td>
       </tr>
     </tbody>
   </table>

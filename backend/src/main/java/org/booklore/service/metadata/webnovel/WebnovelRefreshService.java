@@ -7,12 +7,10 @@ import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.mapper.BookMetadataMapper;
 import org.booklore.model.MetadataUpdateContext;
 import org.booklore.model.MetadataUpdateWrapper;
-import org.booklore.model.MetadataClearFlags;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookMetadataEntity;
-import org.booklore.model.entity.TagEntity;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.BookMetadataRepository;
 import org.booklore.repository.BookRepository;
@@ -45,10 +43,8 @@ public class WebnovelRefreshService {
 
     @CheckBookAccess(bookIdParam = "bookId")
     public RefreshResult refresh(Long bookId) {
-        BookMetadata snapshot = bookService.getBook(bookId, false).getMetadata();
+        BookMetadata snapshot = bookService.getBook(bookId, true).getMetadata();
         SearchResult searchResult = searchPlatforms(snapshot);
-        Map<WebnovelSearch.Platform, WebnovelSearch.Candidates> found = searchResult.found();
-        Set<String> unavailable = searchResult.unavailable();
 
         BookMetadata result = new TransactionTemplate(transactionManager).execute(status -> {
             BookMetadataEntity metadata = metadataRepository.lockByBookId(bookId)
@@ -60,20 +56,12 @@ public class WebnovelRefreshService {
                     || !java.util.Objects.equals(snapshot.getAuthors(), currentAuthors)) {
                 throw new IllegalStateException("Book title or authors changed during webnovel search");
             }
-            if (Boolean.TRUE.equals(metadata.getTagsLocked())) {
-                return metadataMapper.toBookMetadata(metadata, true);
-            }
-            Set<String> tags = metadata.getTags().stream().map(TagEntity::getName)
-                    .collect(java.util.stream.Collectors.toCollection(HashSet::new));
-            tags.removeAll(unavailable);
-            mergePlatformTags(tags, found.values());
-            if (!tags.equals(metadata.getTags().stream().map(TagEntity::getName).collect(java.util.stream.Collectors.toSet()))) {
-                BookMetadata update = BookMetadata.builder().tags(tags).build();
-                MetadataClearFlags clearFlags = new MetadataClearFlags();
-                clearFlags.setTags(tags.isEmpty());
+            String description = mergeDescription(metadataMapper.toBookMetadata(metadata, true), searchResult);
+            if (description != null && !Boolean.TRUE.equals(metadata.getDescriptionLocked())) {
+                BookMetadata update = BookMetadata.builder().description(description).build();
                 MetadataUpdateContext context = MetadataUpdateContext.builder()
                         .bookEntity(book)
-                        .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(update).clearFlags(clearFlags).build())
+                        .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(update).build())
                         .replaceMode(MetadataReplaceMode.REPLACE_WHEN_PROVIDED)
                         .mergeTags(false)
                         .build();
@@ -105,8 +93,8 @@ public class WebnovelRefreshService {
 
         Set<String> unavailable = new HashSet<>();
         if (snapshot.getTitle() != null && !snapshot.getTitle().isBlank()
-                && snapshot.getAuthors() != null && !snapshot.getAuthors().isEmpty() && snapshot.getTags() != null) {
-            for (String tag : snapshot.getTags()) {
+                && snapshot.getAuthors() != null && !snapshot.getAuthors().isEmpty()) {
+            for (String tag : WebnovelLinks.collect(snapshot)) {
                 WebnovelSearch.Platform platform = platformOf(tag);
                 WebnovelSearch.Candidates candidates = found.get(platform);
                 if (candidates == null || candidates.serialTags().contains(tag) || candidates.ebookTags().contains(tag)) continue;
@@ -131,6 +119,13 @@ public class WebnovelRefreshService {
         return tags;
     }
 
+    public String mergeDescription(BookMetadata metadata, SearchResult result) {
+        Set<String> existing = WebnovelLinks.collect(metadata);
+        Set<String> links = mergeSearchResult(existing, result);
+        if (existing.isEmpty() && links.isEmpty() && !WebnovelLinks.hasBlock(metadata.getDescription())) return null;
+        return WebnovelLinks.withLinks(metadata.getDescription(), links);
+    }
+
     private WebnovelSearch.Platform platformOf(String tag) {
         if (tag == null) return null;
         if (tag.startsWith("webnovel:naver-series:")) return WebnovelSearch.Platform.NAVER_SERIES;
@@ -142,18 +137,12 @@ public class WebnovelRefreshService {
 
     static void mergePlatformTags(Set<String> tags, java.util.Collection<WebnovelSearch.Candidates> results) {
         for (WebnovelSearch.Candidates candidates : results) {
-            candidates.selected().ifPresent(candidate -> {
-                String prefix = candidate.substring(0, candidate.lastIndexOf(':') + 1);
-                Set<String> previous = tags.stream().filter(tag -> tag.startsWith(prefix))
-                        .collect(java.util.stream.Collectors.toSet());
-                boolean isSerial = candidates.serialTags().contains(candidate);
-                if (isSerial && (candidates.ebookTags().containsAll(previous) || previous.contains(candidate))) {
-                    tags.removeAll(candidates.ebookTags());
-                    tags.add(candidate);
-                } else if (previous.isEmpty() || previous.contains(candidate)) {
-                    tags.add(candidate);
-                }
-            });
+            if (candidates.serialTags().isEmpty()) {
+                tags.addAll(candidates.ebookTags());
+            } else {
+                tags.removeAll(candidates.ebookTags());
+                tags.addAll(candidates.serialTags());
+            }
         }
     }
 }

@@ -161,11 +161,11 @@ describe('MetadataAdvancedFetchOptionsComponent', () => {
     expect(component.bulkP4).toBeNull();
   });
 
-  it('persists the webnovel provider without storing a new provider enum in the tag priorities', () => {
+  it('persists the webnovel provider from the description priorities', () => {
     const component = createComponent();
     for (const field of component.fields()) component.enabledFields[field] = false;
-    component.enabledFields.tags = true;
-    component.fieldOptions.tags.p1 = 'KoreanWebnovel';
+    component.enabledFields.description = true;
+    component.fieldOptions.description.p1 = 'KoreanWebnovel';
     const emit = vi.spyOn(component.metadataOptionsSubmitted, 'emit');
 
     component.submit();
@@ -173,14 +173,14 @@ describe('MetadataAdvancedFetchOptionsComponent', () => {
     expect(emit).toHaveBeenCalledOnce();
     const options = emit.mock.calls[0][0];
     expect(options.koreanWebnovelProvider).toBe(true);
-    expect(options.fieldOptions?.tags.p1).toBeNull();
-    expect(component.fieldOptions.tags.p1).toBe('KoreanWebnovel');
+    expect(options.fieldOptions?.description.p1).toBeNull();
+    expect(component.fieldOptions.description.p1).toBe('KoreanWebnovel');
   });
 
   it('restores the webnovel selection in a saved library setting', () => {
     const component = createComponent();
     component.currentMetadataOptions = {...createOptions(), koreanWebnovelProvider: true};
     component.ngOnChanges({currentMetadataOptions: new SimpleChange(null, component.currentMetadataOptions, true)});
-    expect(component.fieldOptions.tags.p1).toBe('KoreanWebnovel');
+    expect(component.fieldOptions.description.p1).toBe('KoreanWebnovel');
   });
 });

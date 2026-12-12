@@ -12,6 +12,5 @@ public enum MetadataProvider {
     Ranobedb,
     Audible,
     AppleBooks,
-    KoreanWebnovel,
-    ReaderFriend
+    KoreanWebnovel
 }

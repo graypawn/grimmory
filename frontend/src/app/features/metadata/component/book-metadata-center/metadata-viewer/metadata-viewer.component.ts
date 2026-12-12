@@ -501,6 +501,13 @@ export class MetadataViewerComponent implements OnInit, AfterViewChecked {
     return html ? DOMPurify.sanitize(html) : '';
   }
 
+  splitDescription(description: string | null | undefined): {links: string; synopsis: string} {
+    const value = description ?? '';
+    const block = /<div class="booklore-webnovel-links">([\s\S]*?)<\/div>/.exec(value);
+    if (!block) return {links: '', synopsis: value};
+    return {links: block[1], synopsis: value.replace(block[0], '')};
+  }
+
   protected readBook(book: Book, options?: ReadOptions): void {
     this.bookNavigationService.readBook(book, options);
   }

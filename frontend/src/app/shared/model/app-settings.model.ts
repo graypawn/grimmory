@@ -43,7 +43,6 @@ export interface OidcAutoProvisionDetails {
 }
 
 export interface MetadataProviderSettings {
-  readerFriend?: {enabled: boolean};
   koreanWebnovel?: {enabled: boolean};
   openLibrary: OpenLibrary;
   amazon: Amazon;

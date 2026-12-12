@@ -20,6 +20,7 @@ import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
+import org.booklore.service.metadata.webnovel.WebnovelLinks;
 import org.booklore.service.metadata.writer.MetadataWriterFactory;
 import org.booklore.util.BookCoverUtils;
 import org.booklore.util.FileService;
@@ -69,7 +70,7 @@ public class BookMetadataUpdater {
         MetadataUpdateWrapper wrapper = context.getMetadataUpdateWrapper();
         boolean mergeCategories = context.isMergeCategories();
         boolean mergeMoods = context.isMergeMoods();
-        boolean mergeTags = context.isMergeTags() && !context.isReplacePlatformTags();
+        boolean mergeTags = context.isMergeTags();
         boolean updateThumbnail = context.isUpdateThumbnail();
         MetadataReplaceMode replaceMode = context.getReplaceMode();
 
@@ -83,9 +84,15 @@ public class BookMetadataUpdater {
 
         MetadataClearFlags clearFlags = wrapper.getClearFlags();
         BookMetadataEntity metadata = bookEntity.getMetadata();
+        boolean movePlatformTags = !clearFlags.isDescription()
+                && !Boolean.TRUE.equals(metadata.getDescriptionLocked())
+                && !Boolean.TRUE.equals(metadata.getTagsLocked())
+                && WebnovelLinks.hasBlock(newMetadata.getDescription())
+                && metadata.getTags() != null
+                && metadata.getTags().stream().anyMatch(tag -> WebnovelLinks.isPlatformTag(tag.getName()));
 
         boolean thumbnailRequiresUpdate = StringUtils.hasText(newMetadata.getThumbnailUrl());
-        boolean hasMetadataChanges = MetadataChangeDetector.isDifferent(newMetadata, metadata, clearFlags);
+        boolean hasMetadataChanges = movePlatformTags || MetadataChangeDetector.isDifferent(newMetadata, metadata, clearFlags);
         boolean hasValueChanges = MetadataChangeDetector.hasValueChanges(newMetadata, metadata, clearFlags);
         if (!thumbnailRequiresUpdate && !hasMetadataChanges) {
             log.info("No changes in metadata for book ID {}. Skipping update.", bookId);
@@ -103,13 +110,14 @@ public class BookMetadataUpdater {
         var primaryFile = bookEntity.getPrimaryBookFile();
         BookFileType bookType = primaryFile != null ? primaryFile.getBookType() : null;
 
-        boolean hasValueChangesForFileWrite = MetadataChangeDetector.hasValueChangesForFileWrite(newMetadata, metadata, clearFlags);
+        boolean hasValueChangesForFileWrite = movePlatformTags || MetadataChangeDetector.hasValueChangesForFileWrite(newMetadata, metadata, clearFlags);
 
         updateBasicFields(newMetadata, metadata, clearFlags, replaceMode);
         updateAuthorsIfNeeded(newMetadata, metadata, clearFlags, mergeCategories, replaceMode);
         updateCategoriesIfNeeded(newMetadata, metadata, clearFlags, mergeCategories, replaceMode);
         updateMoodsIfNeeded(newMetadata, metadata, clearFlags, mergeMoods, replaceMode);
-        updateTagsIfNeeded(newMetadata, metadata, clearFlags, mergeTags, context.isReplacePlatformTags() ? MetadataReplaceMode.REPLACE_ALL : replaceMode);
+        updateTagsIfNeeded(newMetadata, metadata, clearFlags, mergeTags, replaceMode);
+        if (movePlatformTags) metadata.getTags().removeIf(tag -> WebnovelLinks.isPlatformTag(tag.getName()));
         bookReviewUpdateService.updateBookReviews(newMetadata, metadata, clearFlags, mergeCategories);
         boolean hasUpdatedThumbnail = updateThumbnailIfNeeded(bookId, bookEntity, newMetadata, metadata, updateThumbnail, bookType);
         updateAudiobookMetadataIfNeeded(bookEntity, newMetadata, metadata, clearFlags, replaceMode);
@@ -189,7 +197,17 @@ public class BookMetadataUpdater {
         handleFieldUpdate(e.getSubtitleLocked(), clear.isSubtitle(), m.getSubtitle(), v -> e.setSubtitle(nullIfBlank(v)), e::getSubtitle, replaceMode);
         handleFieldUpdate(e.getPublisherLocked(), clear.isPublisher(), m.getPublisher(), v -> e.setPublisher(nullIfBlank(v)), e::getPublisher, replaceMode);
         handleFieldUpdate(e.getPublishedDateLocked(), clear.isPublishedDate(), m.getPublishedDate(), e::setPublishedDate, e::getPublishedDate, replaceMode);
-        handleFieldUpdate(e.getDescriptionLocked(), clear.isDescription(), m.getDescription(), v -> e.setDescription(nullIfBlank(v)), e::getDescription, replaceMode);
+        if (!clear.isDescription() && WebnovelLinks.hasBlock(m.getDescription())) {
+            if (!Boolean.TRUE.equals(e.getDescriptionLocked())) {
+                String previousSynopsis = WebnovelLinks.synopsis(e.getDescription());
+                String synopsis = replaceMode == MetadataReplaceMode.REPLACE_MISSING && !previousSynopsis.isBlank()
+                        ? previousSynopsis : WebnovelLinks.synopsis(m.getDescription());
+                Set<String> links = WebnovelLinks.fromDescription(m.getDescription());
+                e.setDescription(nullIfBlank(links.isEmpty() ? synopsis : WebnovelLinks.withLinks(synopsis, links)));
+            }
+        } else {
+            handleFieldUpdate(e.getDescriptionLocked(), clear.isDescription(), m.getDescription(), v -> e.setDescription(nullIfBlank(v)), e::getDescription, replaceMode);
+        }
         handleFieldUpdate(e.getSeriesNameLocked(), clear.isSeriesName(), m.getSeriesName(), e::setSeriesName, e::getSeriesName, replaceMode);
         handleFieldUpdate(e.getSeriesNumberLocked(), clear.isSeriesNumber(), m.getSeriesNumber(), e::setSeriesNumber, e::getSeriesNumber, replaceMode);
         handleFieldUpdate(e.getSeriesTotalLocked(), clear.isSeriesTotal(), m.getSeriesTotal(), e::setSeriesTotal, e::getSeriesTotal, replaceMode);
